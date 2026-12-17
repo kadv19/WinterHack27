@@ -1,0 +1,31 @@
+{
+  "name": "blanket-run",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "npx ampx sandbox",
+    "synth": "tsx amplify/synth.ts",
+    "seed": "tsx scripts/seed.ts",
+    "typecheck": "tsc --noEmit -p shared && tsc --noEmit -p amplify && tsc --noEmit -p backend && tsc --noEmit -p scripts",
+    "test:shared": "vitest run --root shared"
+  },
+  "dependencies": {
+    "@aws-amplify/backend": "^1.25.1",
+    "@aws-sdk/client-dynamodb": "^3.1192.0",
+    "@aws-sdk/client-sfn": "^3.1192.0",
+    "@aws-sdk/lib-dynamodb": "^3.1192.0",
+    "aws-cdk-lib": "^2.279.0",
+    "constructs": "^10.8.1",
+    "zod": "^3.23.8"
+  },
+  "devDependencies": {
+    "@aws-amplify/backend-cli": "^1.10.1",
+    "@types/aws-lambda": "^8.10.165",
+    "@types/node": "^20.14.0",
+    "esbuild": "^0.28.2",
+    "tsx": "^4.23.16",
+    "typescript": "^5.6.3",
+    "vitest": "^2.1.8"
+  }
+}
