@@ -141,6 +141,21 @@ function createFunction(
   });
 }
 
+function grantTableAccess(
+  fn: lambda.IFunction,
+  tables: {
+    readonly read?: readonly dynamodb.ITable[];
+    readonly readWrite?: readonly dynamodb.ITable[];
+  },
+): void {
+  for (const table of tables.read ?? []) {
+    table.grantReadData(fn);
+  }
+  for (const table of tables.readWrite ?? []) {
+    table.grantReadWriteData(fn);
+  }
+}
+
 function capitalize(value: string): string {
   return value.length === 0 ? value : `${value[0]?.toUpperCase() ?? ""}${value.slice(1)}`;
 }
@@ -232,6 +247,9 @@ export function createBlanketRunCore(
     "releaseHold.ts",
     workflowEnv,
   );
+  grantTableAccess(releaseHoldFunction, {
+    readWrite: [offersTable, bundlesTable, needsTable, eventsTable],
+  });
   const computeOptionsFunction = createFunction(
     scope,
     "ComputeOptionsFunction",
@@ -390,6 +408,73 @@ export function createBlanketRunCore(
       ),
       authorizer,
     });
+  }
+
+  const routeGrants: Partial<
+    Record<
+      RouteName,
+      {
+        readonly read?: readonly dynamodb.ITable[];
+        readonly readWrite?: readonly dynamodb.ITable[];
+      }
+    >
+  > = {
+    createBundle: {
+      readWrite: [bundlesTable, eventsTable, idempotencyTable],
+    },
+    confirmBundle: {
+      readWrite: [bundlesTable, eventsTable, idempotencyTable],
+    },
+    listBundles: { read: [bundlesTable] },
+    listNeeds: { read: [needsTable] },
+    updateNeed: {
+      readWrite: [needsTable, eventsTable, idempotencyTable],
+    },
+    acceptOffer: {
+      readWrite: [
+        offersTable,
+        bundlesTable,
+        allocationsTable,
+        eventsTable,
+        idempotencyTable,
+      ],
+      read: [needsTable, locationsTable],
+    },
+    declineOffer: {
+      readWrite: [
+        offersTable,
+        bundlesTable,
+        needsTable,
+        eventsTable,
+        idempotencyTable,
+      ],
+      read: [locationsTable],
+    },
+    pickupAllocation: {
+      readWrite: [
+        allocationsTable,
+        bundlesTable,
+        eventsTable,
+        idempotencyTable,
+      ],
+    },
+    deliverAllocation: {
+      readWrite: [
+        allocationsTable,
+        bundlesTable,
+        needsTable,
+        shelterStatsTable,
+        eventsTable,
+        idempotencyTable,
+      ],
+    },
+    getLedger: { read: [eventsTable] },
+  };
+  for (const [name, tables] of Object.entries(routeGrants)) {
+    const handlerFunction = routeHandlers[name as RouteName];
+    if (handlerFunction !== undefined && tables !== undefined) {
+      grantTableAccess(handlerFunction, tables);
+    }
   }
 
   // CfnOutputs

@@ -4,7 +4,14 @@ import type {
 } from "aws-lambda";
 import type { ZodError, ZodType, ZodTypeDef } from "zod";
 import {
+  DomainConflictError,
+  DomainForbiddenError,
+  DomainNotFoundError,
+  DomainValidationError,
+} from "../domain/errors";
+import {
   IDEMPOTENCY_HEADER,
+  IDEMPOTENT_REPLAY_HEADER,
   ROLES,
   type ApiError,
   type Role,
@@ -96,6 +103,17 @@ export function ok<T>(
   headers: Record<string, string> = {},
 ): ApiResult {
   return json(statusCode, body, headers);
+}
+
+export function okMutation<T>(mutation: {
+  readonly result: T;
+  readonly replayed: boolean;
+}): ApiResult {
+  return ok(
+    mutation.result,
+    200,
+    mutation.replayed ? { [IDEMPOTENT_REPLAY_HEADER]: "true" } : {},
+  );
 }
 
 export function badRequest(error: string, code = "BAD_REQUEST"): ApiResult {
@@ -276,6 +294,23 @@ export function withHttp(handler: RouteHandler): RouteHandler {
           error.statusCode,
           errorBody(error.message, error.code, error.fresh, error.suggestion),
         );
+      }
+      if (error instanceof DomainConflictError) {
+        return conflict409(
+          error.message,
+          error.code,
+          error.fresh,
+          error.suggestion,
+        );
+      }
+      if (error instanceof DomainNotFoundError) {
+        return notFound(error.message, error.code);
+      }
+      if (error instanceof DomainForbiddenError) {
+        return forbidden(error.message, error.code);
+      }
+      if (error instanceof DomainValidationError) {
+        return badRequest(error.message, error.code);
       }
       console.error("Unhandled API error", error);
       return json(500, errorBody("Internal server error", "INTERNAL_ERROR"));
