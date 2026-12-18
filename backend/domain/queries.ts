@@ -1,12 +1,18 @@
 import { QueryCommand, ScanCommand } from "@aws-sdk/lib-dynamodb";
 import {
+  AllocationSchema,
   BundleSchema,
+  DecisionSchema,
   EventSchema,
   NeedSchema,
+  OfferSchema,
+  type Allocation,
   type Bundle,
   type BundleStatus,
+  type Decision,
   type Event,
   type Need,
+  type Offer,
 } from "../../shared/contract";
 import { resolveContext, type DomainOptions } from "./context";
 import { DomainValidationError } from "./errors";
@@ -157,6 +163,127 @@ export async function listNeeds(
       a.itemKey.localeCompare(b.itemKey),
   );
   return needs;
+}
+
+export async function listVolunteerOffers(
+  volunteerId: string,
+  options?: DomainOptions,
+): Promise<Offer[]> {
+  const { ddb, env } = resolveContext(options);
+  const offers: Offer[] = [];
+  let exclusiveStartKey: Record<string, unknown> | undefined;
+  do {
+    const response = await ddb.send(
+      new QueryCommand({
+        TableName: env.TABLE_OFFERS,
+        IndexName: "GSI1",
+        KeyConditionExpression: "#volunteerId = :volunteerId",
+        FilterExpression: "#status = :pending",
+        ExpressionAttributeNames: {
+          "#volunteerId": "volunteerId",
+          "#status": "status",
+        },
+        ExpressionAttributeValues: {
+          ":volunteerId": volunteerId,
+          ":pending": "PENDING",
+        },
+        ScanIndexForward: false,
+        ...(exclusiveStartKey !== undefined
+          ? { ExclusiveStartKey: exclusiveStartKey }
+          : {}),
+      }),
+    );
+    for (const item of response.Items ?? []) {
+      offers.push(OfferSchema.parse(item));
+    }
+    exclusiveStartKey = response.LastEvaluatedKey as
+      | Record<string, unknown>
+      | undefined;
+  } while (exclusiveStartKey !== undefined);
+  return offers;
+}
+
+export async function listVolunteerAllocations(
+  volunteerId: string,
+  options?: DomainOptions,
+): Promise<Allocation[]> {
+  const { ddb, env } = resolveContext(options);
+  const allocations: Allocation[] = [];
+  let exclusiveStartKey: Record<string, unknown> | undefined;
+  do {
+    const response = await ddb.send(
+      new ScanCommand({
+        TableName: env.TABLE_ALLOCATIONS,
+        FilterExpression:
+          "#volunteerId = :volunteerId AND (#status = :claimed OR #status = :inTransit)",
+        ExpressionAttributeNames: {
+          "#volunteerId": "volunteerId",
+          "#status": "status",
+        },
+        ExpressionAttributeValues: {
+          ":volunteerId": volunteerId,
+          ":claimed": "CLAIMED",
+          ":inTransit": "IN_TRANSIT",
+        },
+        ...(exclusiveStartKey !== undefined
+          ? { ExclusiveStartKey: exclusiveStartKey }
+          : {}),
+      }),
+    );
+    for (const item of response.Items ?? []) {
+      allocations.push(AllocationSchema.parse(item));
+    }
+    exclusiveStartKey = response.LastEvaluatedKey as
+      | Record<string, unknown>
+      | undefined;
+  } while (exclusiveStartKey !== undefined);
+  allocations.sort(
+    (a, b) =>
+      b.createdAt - a.createdAt ||
+      a.allocationId.localeCompare(b.allocationId),
+  );
+  return allocations;
+}
+
+export async function listVolunteerPendingDecisions(
+  volunteerId: string,
+  options?: DomainOptions,
+): Promise<Decision[]> {
+  const { ddb, env } = resolveContext(options);
+  const decisions: Decision[] = [];
+  let exclusiveStartKey: Record<string, unknown> | undefined;
+  do {
+    const response = await ddb.send(
+      new ScanCommand({
+        TableName: env.TABLE_DECISIONS,
+        FilterExpression:
+          "#volunteerId = :volunteerId AND #status = :pending",
+        ExpressionAttributeNames: {
+          "#volunteerId": "volunteerId",
+          "#status": "status",
+        },
+        ExpressionAttributeValues: {
+          ":volunteerId": volunteerId,
+          ":pending": "PENDING",
+        },
+        ...(exclusiveStartKey !== undefined
+          ? { ExclusiveStartKey: exclusiveStartKey }
+          : {}),
+      }),
+    );
+    for (const item of response.Items ?? []) {
+      decisions.push(DecisionSchema.parse(item));
+    }
+    exclusiveStartKey = response.LastEvaluatedKey as
+      | Record<string, unknown>
+      | undefined;
+  } while (exclusiveStartKey !== undefined);
+  decisions.sort(
+    (a, b) =>
+      b.createdAt - a.createdAt ||
+      a.decisionId.localeCompare(b.decisionId),
+  );
+  return decisions;
 }
 
 function encodeCursor(key: Record<string, unknown>): string {

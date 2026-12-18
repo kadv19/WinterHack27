@@ -430,6 +430,19 @@ export function createBlanketRunCore(
     updateNeed: {
       readWrite: [needsTable, eventsTable, idempotencyTable],
     },
+    generateOffer: {
+      readWrite: [
+        bundlesTable,
+        needsTable,
+        offersTable,
+        eventsTable,
+        idempotencyTable,
+      ],
+      read: [locationsTable, shelterStatsTable],
+    },
+    getMeOffers: {
+      read: [offersTable, allocationsTable, decisionsTable],
+    },
     acceptOffer: {
       readWrite: [
         offersTable,
