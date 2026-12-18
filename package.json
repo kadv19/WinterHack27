@@ -7,9 +7,10 @@
     "dev": "npx ampx sandbox",
     "synth": "tsx amplify/synth.ts",
     "seed": "tsx scripts/seed.ts",
-    "typecheck": "tsc --noEmit -p shared && tsc --noEmit -p amplify && tsc --noEmit -p backend && tsc --noEmit -p scripts",
+    "typecheck": "tsc --noEmit -p shared && tsc --noEmit -p amplify && tsc --noEmit -p backend && tsc --noEmit -p scripts && tsc --noEmit -p tests",
     "test:shared": "vitest run --root shared",
-    "test:backend": "vitest run --root backend"
+    "test:backend": "vitest run --root backend",
+    "race": "tsx tests/race-test.ts"
   },
   "dependencies": {
     "@aws-amplify/backend": "^1.25.1",

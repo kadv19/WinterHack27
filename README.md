@@ -17,10 +17,16 @@ npm install
 npm run dev          # npx ampx sandbox (deploy backend + generate amplify_outputs.json)
 npm run seed         # seed shared fixtures into the deployed tables
 npm run synth        # local CDK synth without AWS credentials -> amplify/cdk.out
-npm run typecheck    # tsc for shared, amplify, backend, scripts
+npm run typecheck    # tsc for shared, amplify, backend, scripts, tests
 npm run test:shared  # shared contract/fixture tests
+npm run test:backend # backend domain tests (DynamoDB Local via Docker)
+npm run race         # A2 stock race test (RACE_TARGET=local|aws)
 ```
 
 Configuration is via environment variables; copy `.env.example` to `.env` and adjust. See
 `/amplify/README.md` for prerequisites, sandbox deploy, seeding, and creating test users in each
 Cognito group.
+
+`npm run race` defaults to DynamoDB Local via Docker. Set `RACE_TARGET=aws` (with
+`amplify_outputs.json` or `TABLE_*` variables) to run against a deployed sandbox; use
+`RACE_HOLD_SECONDS` to shorten the hold-expiry scenario.
