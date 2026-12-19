@@ -100,6 +100,14 @@ flowchart TD
 - Timeout execution sets the decision to `TIMED_OUT`, applies the recommended option through the shared execution domain transaction, and writes `DECISION_TIMEOUT_DEFAULT`; `executeDecision` then passes the result through as the terminal step.
 - Replaying execution uses the `reroute-exec-{decisionId}` idempotency record, so a duplicate call returns the original result without moving stock twice.
 
+## Forecast and scheduled jobs
+
+- `GET /forecast?shelterId=` returns a 48-hour predicted need for each shelter/item using the last 14 days of `ShelterStats`, a clamped 3-day occupancy trend, and a cold multiplier from the Open-Meteo hourly forecast. History is labelled `simulated` and confidence is only `low` or `medium`.
+- Weather responses are cached per location on the `Locations` item for 30 minutes (`weatherCache.fetchedAt`); an Open-Meteo failure falls back to `coldMultiplier = 1` and explains that in `why`.
+- `coldNightCheck` runs hourly, toggles `Locations.coldNight` when the next-12-hour minimum is below 12°C, and writes `COLD_NIGHT_ON` / `COLD_NIGHT_OFF` in the same transaction as the location update.
+- `freshnessSweep` runs hourly, finds bundles with `lastConfirmedAt` older than 2 hours, and writes one `RECOUNT_REQUESTED` event per bundle.
+- `GET /stats/impact` aggregates delivered allocation quantities, distinct delivered shelters, `CONFLICT_PREVENTED`, `REROUTE_EXECUTED`, and `HOLD_EXPIRED` events.
+
 ## Invariants
 
 - A hold is released at most once; concurrent `releaseHold` calls resolve through a conditional transaction, so `Need.qtyAllocated` is decremented once.

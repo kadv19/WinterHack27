@@ -7,6 +7,7 @@
     "dev": "npx ampx sandbox",
     "synth": "tsx amplify/synth.ts",
     "seed": "tsx scripts/seed.ts",
+    "seed:reset": "tsx scripts/seed.ts --reset",
     "typecheck": "tsc --noEmit -p shared && tsc --noEmit -p amplify && tsc --noEmit -p backend && tsc --noEmit -p scripts && tsc --noEmit -p tests",
     "test:shared": "vitest run --root shared",
     "test:backend": "vitest run --root backend",

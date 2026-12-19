@@ -15,12 +15,14 @@ is never double-allocated.
 ```bash
 npm install
 npm run dev          # npx ampx sandbox (deploy backend + generate amplify_outputs.json)
-npm run seed         # seed shared fixtures into the deployed tables
+npm run seed         # seed shared fixtures into the deployed tables (idempotent upserts)
+npm run seed:reset   # clear all tables and reload the clean demo scenario
 npm run synth        # local CDK synth without AWS credentials -> amplify/cdk.out
 npm run typecheck    # tsc for shared, amplify, backend, scripts, tests
 npm run test:shared  # shared contract/fixture tests
 npm run test:backend # backend domain tests (DynamoDB Local via Docker)
 npm run race         # A2 stock race test (RACE_TARGET=local|aws)
+npm run reroute:e2e  # local mid-route reroute demo with before/after tables
 ```
 
 Configuration is via environment variables; copy `.env.example` to `.env` and adjust. See

@@ -345,6 +345,39 @@ export function createBlanketRunCore(
     description: "Release expired offer holds every minute.",
   });
 
+  const coldNightCheckFunction = createFunction(
+    scope,
+    "ColdNightCheckFunction",
+    "coldNightCheck.ts",
+    workflowEnv,
+    60,
+  );
+  grantTableAccess(coldNightCheckFunction, {
+    readWrite: [locationsTable, eventsTable],
+  });
+  new scheduler.Schedule(scope, "ColdNightCheckSchedule", {
+    schedule: scheduler.ScheduleExpression.rate(Duration.hours(1)),
+    target: new schedulerTargets.LambdaInvoke(coldNightCheckFunction),
+    description: "Toggle shelter cold-night mode from the hourly forecast.",
+  });
+
+  const freshnessSweepFunction = createFunction(
+    scope,
+    "FreshnessSweepFunction",
+    "freshnessSweep.ts",
+    workflowEnv,
+    30,
+  );
+  grantTableAccess(freshnessSweepFunction, {
+    read: [bundlesTable],
+    readWrite: [eventsTable],
+  });
+  new scheduler.Schedule(scope, "FreshnessSweepSchedule", {
+    schedule: scheduler.ScheduleExpression.rate(Duration.hours(1)),
+    target: new schedulerTargets.LambdaInvoke(freshnessSweepFunction),
+    description: "Request recounts for bundles not confirmed in over 2 hours.",
+  });
+
   // Reroute state machine: computeOptions -> createDecision (callback, 90s timeout)
   //   -> executeDecision; States.Timeout catches into executeDefault, which
   //   executes the recommended option and then flows through executeDecision
@@ -476,6 +509,7 @@ export function createBlanketRunCore(
       functionId,
       `${route.name}.ts`,
       routeEnv,
+      route.name === "getForecast" ? 30 : 10,
     );
     routeHandlers[route.name] = handlerFunction;
     httpApi.addRoutes({
@@ -569,6 +603,11 @@ export function createBlanketRunCore(
       ],
     },
     getLedger: { read: [eventsTable] },
+    getForecast: {
+      readWrite: [locationsTable],
+      read: [needsTable, bundlesTable, shelterStatsTable],
+    },
+    getImpactStats: { read: [allocationsTable, eventsTable] },
   };
   for (const [name, tables] of Object.entries(routeGrants)) {
     const handlerFunction = routeHandlers[name as RouteName];
