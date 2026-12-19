@@ -10,13 +10,15 @@
     "typecheck": "tsc --noEmit -p shared && tsc --noEmit -p amplify && tsc --noEmit -p backend && tsc --noEmit -p scripts && tsc --noEmit -p tests",
     "test:shared": "vitest run --root shared",
     "test:backend": "vitest run --root backend",
-    "race": "tsx tests/race-test.ts"
+    "race": "tsx tests/race-test.ts",
+    "reroute:e2e": "tsx tests/reroute-e2e.ts"
   },
   "dependencies": {
     "@aws-amplify/backend": "^1.25.1",
     "@aws-sdk/client-dynamodb": "^3.1192.0",
     "@aws-sdk/client-sfn": "^3.1192.0",
     "@aws-sdk/lib-dynamodb": "^3.1192.0",
+    "@aws-sdk/util-dynamodb": "^3.996.11",
     "aws-cdk-lib": "^2.279.0",
     "constructs": "^10.8.1",
     "zod": "^3.23.8"

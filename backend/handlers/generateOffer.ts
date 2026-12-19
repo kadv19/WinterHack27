@@ -8,6 +8,7 @@ import {
 import { resolveContext } from "../domain/context";
 import { DomainNotFoundError } from "../domain/errors";
 import { buildEvent } from "../domain/events";
+import { startOfferHoldTimer } from "../domain/holdTimer";
 import {
   createOfferFromRankedCandidates,
   findBestOffer,
@@ -110,6 +111,13 @@ export const handler = withHttp(async (event) => {
     { ddb, env, now },
   );
   if (!result.replayed) {
+    await startOfferHoldTimer({
+      offerId: result.result.offerId,
+      holdSeconds: env.HOLD_SECONDS,
+      ddb,
+      env,
+      now,
+    });
     await writeOfferRankedEvent({
       offer: result.result,
       candidates,

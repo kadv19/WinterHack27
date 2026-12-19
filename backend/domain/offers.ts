@@ -1069,7 +1069,7 @@ export async function releaseHold(
 
   const event = buildEvent({
     entityId: offer.offerId,
-    type: "OFFER_EXPIRED",
+    type: "HOLD_EXPIRED",
     actor: "system",
     before: { offer, bundle, need },
     after: {

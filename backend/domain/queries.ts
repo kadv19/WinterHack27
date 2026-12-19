@@ -4,6 +4,7 @@ import {
   BundleSchema,
   DecisionSchema,
   EventSchema,
+  LocationSchema,
   NeedSchema,
   OfferSchema,
   type Allocation,
@@ -11,6 +12,7 @@ import {
   type BundleStatus,
   type Decision,
   type Event,
+  type Location,
   type Need,
   type Offer,
 } from "../../shared/contract";
@@ -163,6 +165,67 @@ export async function listNeeds(
       a.itemKey.localeCompare(b.itemKey),
   );
   return needs;
+}
+
+export async function listLocations(
+  options?: DomainOptions,
+): Promise<Location[]> {
+  const { ddb, env } = resolveContext(options);
+  const locations: Location[] = [];
+  let exclusiveStartKey: Record<string, unknown> | undefined;
+  do {
+    const response = await ddb.send(
+      new ScanCommand({
+        TableName: env.TABLE_LOCATIONS,
+        ...(exclusiveStartKey !== undefined
+          ? { ExclusiveStartKey: exclusiveStartKey }
+          : {}),
+      }),
+    );
+    for (const item of response.Items ?? []) {
+      locations.push(LocationSchema.parse(item));
+    }
+    exclusiveStartKey = response.LastEvaluatedKey as
+      | Record<string, unknown>
+      | undefined;
+  } while (exclusiveStartKey !== undefined);
+  locations.sort((a, b) => a.id.localeCompare(b.id));
+  return locations;
+}
+
+export async function listAllocationsForShelter(
+  shelterId: string,
+  options?: DomainOptions,
+): Promise<Allocation[]> {
+  const { ddb, env } = resolveContext(options);
+  const allocations: Allocation[] = [];
+  let exclusiveStartKey: Record<string, unknown> | undefined;
+  do {
+    const response = await ddb.send(
+      new QueryCommand({
+        TableName: env.TABLE_ALLOCATIONS,
+        IndexName: "GSI1",
+        KeyConditionExpression: "#shelterId = :shelterId",
+        ExpressionAttributeNames: { "#shelterId": "shelterId" },
+        ExpressionAttributeValues: { ":shelterId": shelterId },
+        ...(exclusiveStartKey !== undefined
+          ? { ExclusiveStartKey: exclusiveStartKey }
+          : {}),
+      }),
+    );
+    for (const item of response.Items ?? []) {
+      allocations.push(AllocationSchema.parse(item));
+    }
+    exclusiveStartKey = response.LastEvaluatedKey as
+      | Record<string, unknown>
+      | undefined;
+  } while (exclusiveStartKey !== undefined);
+  allocations.sort(
+    (a, b) =>
+      b.createdAt - a.createdAt ||
+      a.allocationId.localeCompare(b.allocationId),
+  );
+  return allocations;
 }
 
 export async function listVolunteerOffers(

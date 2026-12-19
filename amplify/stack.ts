@@ -9,6 +9,8 @@ import * as dynamodb from "aws-cdk-lib/aws-dynamodb";
 import * as lambda from "aws-cdk-lib/aws-lambda";
 import { DynamoEventSource } from "aws-cdk-lib/aws-lambda-event-sources";
 import { NodejsFunction } from "aws-cdk-lib/aws-lambda-nodejs";
+import * as scheduler from "aws-cdk-lib/aws-scheduler";
+import * as schedulerTargets from "aws-cdk-lib/aws-scheduler-targets";
 import * as sfn from "aws-cdk-lib/aws-stepfunctions";
 import * as tasks from "aws-cdk-lib/aws-stepfunctions-tasks";
 import type { Construct } from "constructs";
@@ -250,6 +252,24 @@ export function createBlanketRunCore(
   grantTableAccess(releaseHoldFunction, {
     readWrite: [offersTable, bundlesTable, needsTable, eventsTable],
   });
+  const holdReleaseFailedFunction = createFunction(
+    scope,
+    "HoldReleaseFailedFunction",
+    "holdReleaseFailed.ts",
+    workflowEnv,
+  );
+  grantTableAccess(holdReleaseFailedFunction, {
+    readWrite: [eventsTable],
+  });
+  const sweepExpiredHoldsFunction = createFunction(
+    scope,
+    "SweepExpiredHoldsFunction",
+    "sweepExpiredHolds.ts",
+    workflowEnv,
+  );
+  grantTableAccess(sweepExpiredHoldsFunction, {
+    readWrite: [bundlesTable, offersTable, needsTable, eventsTable],
+  });
   const computeOptionsFunction = createFunction(
     scope,
     "ComputeOptionsFunction",
@@ -284,7 +304,33 @@ export function createBlanketRunCore(
   const releaseHoldTask = new tasks.LambdaInvoke(scope, "ReleaseHoldTask", {
     lambdaFunction: releaseHoldFunction,
     payloadResponseOnly: true,
+    retryOnServiceExceptions: false,
     comment: "Release the expired hold and return the bundle to AVAILABLE.",
+  });
+  const holdReleaseFailedTask = new tasks.LambdaInvoke(
+    scope,
+    "HoldReleaseFailedTask",
+    {
+      lambdaFunction: holdReleaseFailedFunction,
+      payloadResponseOnly: true,
+      comment: "Record a failed hold release in the Events ledger.",
+    },
+  );
+  releaseHoldTask.addRetry({
+    errors: [
+      "Lambda.ServiceException",
+      "Lambda.AWSLambdaException",
+      "Lambda.SdkClientException",
+      "Lambda.TooManyRequestsException",
+      "States.TaskFailed",
+    ],
+    interval: Duration.seconds(1),
+    maxAttempts: 3,
+    backoffRate: 2,
+  });
+  releaseHoldTask.addCatch(holdReleaseFailedTask, {
+    errors: ["States.ALL"],
+    resultPath: "$.error",
   });
   const offerHoldStateMachine = new sfn.StateMachine(scope, "OfferHoldStateMachine", {
     definitionBody: sfn.DefinitionBody.fromChainable(holdWait.next(releaseHoldTask)),
@@ -292,8 +338,17 @@ export function createBlanketRunCore(
     comment: "Expires an offer hold and releases the reserved stock.",
   });
 
+  // Sweep expired holds every minute as a safety net for missed timers.
+  new scheduler.Schedule(scope, "SweepExpiredHoldsSchedule", {
+    schedule: scheduler.ScheduleExpression.rate(Duration.minutes(1)),
+    target: new schedulerTargets.LambdaInvoke(sweepExpiredHoldsFunction),
+    description: "Release expired offer holds every minute.",
+  });
+
   // Reroute state machine: computeOptions -> createDecision (callback, 90s timeout)
-  //   -> executeDecision, with States.Timeout caught by executeDefault -> executeDecision
+  //   -> executeDecision; States.Timeout catches into executeDefault, which
+  //   executes the recommended option and then flows through executeDecision
+  //   as a terminal pass-through so both paths finish cleanly.
   const computeOptionsTask = new tasks.LambdaInvoke(scope, "ComputeOptionsTask", {
     lambdaFunction: computeOptionsFunction,
     payloadResponseOnly: true,
@@ -356,6 +411,30 @@ export function createBlanketRunCore(
       retryAttempts: 2,
     }),
   );
+  rerouteStateMachine.grantStartExecution(needsChangedFunction);
+  grantTableAccess(needsChangedFunction, {
+    readWrite: [allocationsTable, bundlesTable, needsTable, eventsTable],
+  });
+  grantTableAccess(computeOptionsFunction, {
+    read: [allocationsTable, locationsTable, needsTable],
+  });
+  grantTableAccess(createDecisionFunction, {
+    readWrite: [decisionsTable, eventsTable],
+    read: [allocationsTable],
+  });
+  const rerouteExecutionTables = {
+    readWrite: [
+      allocationsTable,
+      bundlesTable,
+      needsTable,
+      decisionsTable,
+      eventsTable,
+      idempotencyTable,
+    ],
+    read: [locationsTable],
+  };
+  grantTableAccess(executeDefaultFunction, rerouteExecutionTables);
+  grantTableAccess(executeDecisionFunction, rerouteExecutionTables);
 
   // HTTP API with Cognito JWT authorizer
   const authorizer = new HttpUserPoolAuthorizer(
@@ -443,6 +522,14 @@ export function createBlanketRunCore(
     getMeOffers: {
       read: [offersTable, allocationsTable, decisionsTable],
     },
+    submitDecision: {
+      readWrite: [
+        allocationsTable,
+        decisionsTable,
+        eventsTable,
+        idempotencyTable,
+      ],
+    },
     acceptOffer: {
       readWrite: [
         offersTable,
@@ -489,6 +576,8 @@ export function createBlanketRunCore(
       grantTableAccess(handlerFunction, tables);
     }
   }
+  offerHoldStateMachine.grantStartExecution(routeHandlers.generateOffer);
+  rerouteStateMachine.grantTaskResponse(routeHandlers.submitDecision);
 
   // CfnOutputs
   new CfnOutput(scope, "ApiUrlOutput", {

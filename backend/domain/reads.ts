@@ -3,16 +3,20 @@ import { GetCommand } from "@aws-sdk/lib-dynamodb";
 import {
   AllocationSchema,
   BundleSchema,
+  DecisionSchema,
   LocationSchema,
   NeedSchema,
   OfferSchema,
   ShelterStatSchema,
+  StoredDecisionSchema,
   type Allocation,
   type Bundle,
+  type Decision,
   type Location,
   type Need,
   type Offer,
   type ShelterStat,
+  type StoredDecision,
 } from "../../shared/contract";
 import type { AppEnv } from "../lib/env";
 
@@ -88,6 +92,27 @@ export function getLocation(
   id: string,
 ): Promise<Location | undefined> {
   return getItem(ddb, env.TABLE_LOCATIONS, { id }, LocationSchema);
+}
+
+export function getDecision(
+  ddb: DynamoDBDocumentClient,
+  env: AppEnv,
+  decisionId: string,
+): Promise<Decision | undefined> {
+  return getItem(ddb, env.TABLE_DECISIONS, { decisionId }, DecisionSchema);
+}
+
+export function getStoredDecision(
+  ddb: DynamoDBDocumentClient,
+  env: AppEnv,
+  decisionId: string,
+): Promise<StoredDecision | undefined> {
+  return getItem(
+    ddb,
+    env.TABLE_DECISIONS,
+    { decisionId },
+    StoredDecisionSchema,
+  );
 }
 
 export function getShelterStat(
