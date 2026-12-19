@@ -105,20 +105,24 @@ export SEED_CENTER_LAT=12.9716
 export SEED_CENTER_LNG=77.5946
 export AWS_REGION=us-east-1
 npm run seed           # tsx scripts/seed.ts
+npm run seed:reset     # clear all tables, then reload fixtures
 ```
 
 `scripts/seed.ts`:
 
 - loads `.env` from the repo root if present (without overriding already-exported variables);
 - reads table names from `amplify_outputs.json` (`custom.blanketRun.tables`) and falls back to
-  `TABLE_LOCATIONS`, `TABLE_BUNDLES`, `TABLE_NEEDS`, `TABLE_SHELTER_STATS`;
+  the `TABLE_*` environment variables;
 - loads `shared/fixtures.ts` (`loadFixtures()`), requiring `SEED_CENTER_LAT` / `SEED_CENTER_LNG`;
 - batch-writes in chunks of 25 with retries for unprocessed items:
-  Locations (8), Bundles (20), Needs (16), ShelterStats (224).
-  Offers, Allocations, Decisions, Events and Idempotency start empty.
+  Locations (8), Bundles (20), Needs (16), ShelterStats (224). Re-running is idempotent because
+  every write is a keyed `PutRequest`.
+- `npm run seed:reset` first clears all nine tables (Locations, Bundles, Needs, Offers,
+  Allocations, Decisions, Events, Idempotency, ShelterStats) and then seeds the fixtures.
 
-To seed a local DynamoDB Local instance instead, create the four tables (same keys as in
-`stack.ts`), then:
+To seed a local DynamoDB Local instance instead, create the tables (same keys as in
+`stack.ts`), then set all `TABLE_*` variables. `npm run seed` needs the four fixture tables;
+`npm run seed:reset` needs all nine tables so it can clear them first.
 
 ```bash
 AWS_REGION=us-east-1 \

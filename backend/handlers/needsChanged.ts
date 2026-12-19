@@ -1,10 +1,8 @@
 import type { DynamoDBStreamEvent } from "aws-lambda";
+import { handleNeedsChanged } from "../domain/reroute";
 
 export const handler = async (
   event: DynamoDBStreamEvent,
-): Promise<{ processed: number; error: string }> => {
-  console.warn(
-    `needsChanged: not implemented (stub); records=${event.Records.length}`,
-  );
-  return { processed: 0, error: "not implemented" };
+): Promise<{ processed: number; released: number; started: number }> => {
+  return handleNeedsChanged(event.Records);
 };
