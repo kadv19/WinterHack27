@@ -1,0 +1,101 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: light;
+  --bg: #f7f4ef;
+  --surface: #ffffff;
+  --text: #18384f;
+  --muted: #5f7485;
+  --brand: #1f5f8b;
+  --warm: #e35a19;
+}
+
+html,
+body,
+#root {
+  min-height: 100%;
+}
+
+body {
+  margin: 0;
+  font-family: "DM Sans", ui-sans-serif, system-ui, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+@layer components {
+  .btn-primary {
+    @apply inline-flex min-h-[44px] items-center justify-center rounded-xl bg-brand-700 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-brand-800 active:translate-y-px disabled:cursor-not-allowed disabled:opacity-60;
+  }
+  .btn-secondary {
+    @apply inline-flex min-h-[44px] items-center justify-center rounded-xl border border-brand-200 bg-white px-4 py-2.5 text-sm font-semibold text-brand-800 transition hover:bg-brand-50 active:translate-y-px disabled:cursor-not-allowed disabled:opacity-60;
+  }
+  .btn-warm {
+    @apply inline-flex min-h-[44px] items-center justify-center rounded-xl bg-warm-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-warm-700 active:translate-y-px disabled:cursor-not-allowed disabled:opacity-60;
+  }
+  .input {
+    @apply min-h-[44px] w-full rounded-xl border border-sand-200 bg-white px-3 py-2 text-sm text-brand-900 outline-none ring-brand-300 placeholder:text-slate-400 focus:border-brand-400 focus:ring-2;
+  }
+  .label {
+    @apply mb-1 block text-sm font-medium text-brand-900;
+  }
+  .card {
+    @apply rounded-2xl border border-sand-200 bg-white p-4 shadow-card;
+  }
+  .page-title {
+    @apply text-xl font-bold tracking-tight text-brand-900;
+  }
+  .muted {
+    @apply text-sm text-slate-600;
+  }
+}
+
+/* MapLibre popup tweaks */
+.maplibregl-popup-content {
+  border-radius: 10px;
+  padding: 10px 12px;
+  font-family: "DM Sans", ui-sans-serif, system-ui, sans-serif;
+  color: #18384f;
+}
+
+/* Reroute decision confirmation (disabled under prefers-reduced-motion) */
+@keyframes reroute-pop {
+  0% {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.reroute-pop {
+  animation: reroute-pop 260ms ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reroute-pop {
+    animation: none;
+  }
+}
