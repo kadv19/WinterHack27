@@ -21,9 +21,16 @@ npm run synth        # local CDK synth without AWS credentials -> amplify/cdk.ou
 npm run typecheck    # tsc for shared, amplify, backend, scripts, tests
 npm run test:shared  # shared contract/fixture tests
 npm run test:backend # backend domain tests (DynamoDB Local via Docker)
+npm run test:ai      # AI parse-request unit tests (mocked Bedrock/Transcribe)
 npm run race         # A2 stock race test (RACE_TARGET=local|aws)
 npm run reroute:e2e  # local mid-route reroute demo with before/after tables
 ```
+
+AI quick-request variables (see `.env.example` and `docs/REQUESTS.md`):
+`BEDROCK_REGION`, `BEDROCK_MODEL_ID`, `TRANSCRIBE_REGION`, `TRANSCRIBE_VOICE_BUCKET`.
+The AI Lambda lives in `/ai/parse-request/`; Person A wires it into the CDK stack for
+`POST /requests/parse`. Example outputs for English, Hinglish and vague requests:
+`npx tsx ai/parse-request/examples.ts`.
 
 Configuration is via environment variables; copy `.env.example` to `.env` and adjust. See
 `/amplify/README.md` for prerequisites, sandbox deploy, seeding, and creating test users in each

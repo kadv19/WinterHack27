@@ -4,7 +4,9 @@ import { Spinner } from "../../components/Spinner";
 import { ErrorState } from "../../components/ErrorState";
 import { EmptyState } from "../../components/EmptyState";
 import { BottomSheet } from "../../components/BottomSheet";
+import { ForecastPanel } from "../../components/ForecastPanel";
 import { InlineStepper } from "../../components/InlineStepper";
+import { QuickRequestCard } from "../../components/QuickRequestCard";
 import { StatusPill } from "../../components/StatusPill";
 import { usePoll } from "../../hooks/usePoll";
 import { api, ConflictError } from "../../api";
@@ -155,21 +157,10 @@ export function ShelterHomePage() {
               Simulate 409
             </label>
           )}
-          <button
-            type="button"
-            className="btn-primary min-h-[48px]"
-            onClick={() =>
-              push({
-                tone: "info",
-                title: "Quick request",
-                message: "The quick request flow is coming next (B4). For now, update needs in the table below.",
-              })
-            }
-          >
-            Quick request
-          </button>
         </div>
       </div>
+
+      <QuickRequestCard shelterId={shelter.id} onSubmitted={() => needsQ.refresh()} />
 
       {anyReductionWarning && (
         <div className="rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950" role="status" aria-live="polite">
@@ -264,6 +255,8 @@ export function ShelterHomePage() {
           </div>
         )}
       </Card>
+
+      <ForecastPanel shelterId={shelter.id} />
 
       {isMock ? (
         <Card title="Incoming deliveries" subtitle="Volunteers currently on the way to this shelter.">

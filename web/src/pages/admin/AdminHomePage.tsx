@@ -5,6 +5,7 @@ import { MapView, type MapMarker } from "../../components/MapView";
 import { Spinner } from "../../components/Spinner";
 import { ErrorState } from "../../components/ErrorState";
 import { EmptyState } from "../../components/EmptyState";
+import { ForecastPanel } from "../../components/ForecastPanel";
 import { StatusPill } from "../../components/StatusPill";
 import { FreshnessBadge } from "../../components/FreshnessBadge";
 import { usePoll } from "../../hooks/usePoll";
@@ -214,6 +215,8 @@ export function AdminHomePage() {
           )}
         </Card>
       </div>
+
+      <ForecastPanel />
 
       <Card title="Recent activity" subtitle="Latest ledger events. Open full ledger for filters and JSON diff.">
         {/* Lightweight inline preview via ledger hook-free fetch through poll */}

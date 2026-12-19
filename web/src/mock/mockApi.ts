@@ -655,18 +655,91 @@ export async function mockRequest<N extends RouteName>(
       return n;
     }
     case "parseRequest": {
-      const text = String(body.text || "").toLowerCase();
-      const qtyMatch = text.match(/(\d{1,3})/);
-      const qty = qtyMatch ? Math.max(1, Number(qtyMatch[1])) : 20;
-      const itemType = text.includes("jacket") ? "jacket" : "blanket";
-      const size = text.includes("child") ? "child" : text.includes("xl") ? "xl" : "adult";
+      const rawText = String(body.text || "").trim();
+      const normalized = rawText.toLowerCase();
+      const qtyMatch = normalized.match(/(\d{1,3})/);
+      const hasQty = qtyMatch !== null && !/some|few|maybe|kuch|thoda/.test(normalized);
+      const qty = hasQty && qtyMatch ? Math.min(500, Math.max(1, Number(qtyMatch[1]))) : 5;
+      const mentionsJacket = /jacket|jaiket|jackit/.test(normalized);
+      const mentionsBlanket = /blanket|kambal|kamal|rajai/.test(normalized);
+      const mentionsChild = /kid|child|children|bachch|bacch|bacche|baby|infant/.test(normalized);
+      const mentionsXl = /\bxl\b|extra large/.test(normalized);
+      const mentionsOneSize = /one[\s-]?size|free size/.test(normalized);
+      const size = mentionsChild
+        ? "child"
+        : mentionsXl
+          ? "xl"
+          : mentionsOneSize
+            ? "one-size"
+            : "adult";
+      let deadlineHours = 24;
+      let deadlineLabel = "24-hour deadline";
+      if (/now|abhi|right away|urgent|turant/.test(normalized)) {
+        deadlineHours = 2;
+        deadlineLabel = "2-hour deadline";
+      } else if (/tonight|aaj raat|aaaj raat/.test(normalized)) {
+        deadlineHours = 6;
+        deadlineLabel = "tonight (6 hours)";
+      } else if (/morning|kal subah|subah/.test(normalized)) {
+        deadlineHours = 12;
+        deadlineLabel = "by morning (12 hours)";
+      } else if (/tomorrow|kal\b/.test(normalized)) {
+        deadlineHours = 24;
+        deadlineLabel = "tomorrow (24 hours)";
+      }
+
+      const items: Array<{
+        itemType: "blanket" | "jacket";
+        size: "child" | "adult" | "xl" | "one-size";
+        qty: number;
+        deadlineHours: number;
+      }> = [];
+      if (mentionsBlanket || !mentionsJacket) {
+        items.push({ itemType: "blanket", size, qty, deadlineHours });
+      }
+      if (mentionsJacket || mentionsChild) {
+        items.push({ itemType: "jacket", size, qty, deadlineHours });
+      }
+
+      const confidence = hasQty ? 0.86 : 0.42;
+      const status = confidence < 0.6 ? "needs_confirmation" : "ok";
+      const hindi = body.locale === "hi-IN";
+      const assumptions: string[] = [];
+      if (items.some((item) => item.itemType === "blanket")) {
+        assumptions.push(
+          hindi
+            ? mentionsChild
+              ? "Bachchon ke liye 1 blanket per bachcha maana."
+              : "1 blanket per vyakti maana."
+            : mentionsChild
+              ? "I assumed 1 blanket per child."
+              : "I assumed 1 blanket per person.",
+        );
+      }
+      if (items.some((item) => item.itemType === "jacket")) {
+        assumptions.push(
+          mentionsJacket
+            ? "Included jackets because you mentioned them."
+            : hindi
+              ? "Bachche hain isliye jacket bhi shaamil ki."
+              : "Included child jackets because children were mentioned.",
+        );
+      }
+      assumptions.push(
+        hindi ? `Deadline ${deadlineLabel} maani.` : `Assumed a ${deadlineLabel}.`,
+      );
+      if (!hasQty) {
+        assumptions.push(
+          hindi
+            ? "Quantity saaf nahi thi; 5 maana — kripya jaanch lein."
+            : "Quantity was unclear; assumed 5 — please confirm.",
+        );
+        assumptions.push("Low confidence — please confirm the item, size, quantity and deadline.");
+      }
       return {
-        status: qtyMatch ? "ok" : "needs_confirmation",
-        parsed: {
-          items: [{ itemType, size, qty, deadlineHours: 12 }],
-          confidence: qtyMatch ? 0.86 : 0.42,
-        },
-        assumptions: qtyMatch ? ["Deadline assumed to be 12 hours."] : ["Quantity unclear; please confirm."],
+        status,
+        parsed: { items, confidence },
+        assumptions,
         locale: body.locale ?? "en-IN",
       };
     }
@@ -910,7 +983,10 @@ export async function mockRequest<N extends RouteName>(
       const shelterId = query?.shelterId;
       const shelters = state.fixtures.locations.filter((l) => l.type === "SHELTER");
       const points = state.fixtures.locations.filter((l) => l.type === "POINT");
-      const items: ForecastItem[] = state.needs.slice(0, 6).map((n, i) => {
+      const scopedNeeds = shelterId
+        ? state.needs.filter((n) => n.shelterId === shelterId)
+        : state.needs;
+      const items: ForecastItem[] = scopedNeeds.slice(0, 6).map((n, i) => {
         const shelter = shelters.find((s) => s.id === n.shelterId) ?? shelters[0];
         const point = points[i % Math.max(points.length, 1)];
         return {
@@ -935,7 +1011,7 @@ export async function mockRequest<N extends RouteName>(
               : null,
         };
       });
-      return shelterId ? items.filter((i) => i.shelterId === shelterId) : items;
+      return items;
     }
     case "getLedger": {
       const limit = Math.min(Math.max(1, Number(query?.limit ?? 50)), 200);
