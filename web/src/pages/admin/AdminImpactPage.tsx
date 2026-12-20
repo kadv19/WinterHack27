@@ -42,17 +42,62 @@ const COUNTERS: readonly ImpactCounterDef[] = [
   },
 ];
 
-const TONE_LABEL: Record<ImpactCounterDef["tone"], string> = {
-  green: "bg-emerald-50 text-emerald-800 ring-emerald-200",
-  brand: "bg-brand-50 text-brand-800 ring-brand-200",
-  warm: "bg-warm-50 text-warm-800 ring-warm-200",
+const TONE_STYLES: Record<ImpactCounterDef["tone"], { icon: string; bar: string }> = {
+  green: { icon: "bg-emerald-50 text-emerald-700 ring-emerald-200", bar: "bg-emerald-500" },
+  brand: { icon: "bg-brand-50 text-brand-700 ring-brand-200", bar: "bg-brand-500" },
+  warm: { icon: "bg-warm-50 text-warm-700 ring-warm-200", bar: "bg-warm-500" },
 };
+
+function CounterGlyph({ kind }: { kind: ImpactCounterDef["key"] }) {
+  const common = {
+    width: 20,
+    height: 20,
+    viewBox: "0 0 24 24",
+    fill: "none",
+    stroke: "currentColor",
+    strokeWidth: 1.9,
+    strokeLinecap: "round" as const,
+    strokeLinejoin: "round" as const,
+    "aria-hidden": true,
+  };
+  switch (kind) {
+    case "itemsDelivered":
+      return (
+        <svg {...common}>
+          <path d="M3 9.5 12 4l9 5.5v5L12 20l-9-5.5v-5z" />
+          <path d="m3 9.5 9 5.5 9-5.5M12 15v5" />
+        </svg>
+      );
+    case "sheltersServed":
+      return (
+        <svg {...common}>
+          <path d="M3 11.5 12 4l9 7.5" />
+          <path d="M5.5 10v10h13V10" />
+          <path d="M10 20v-5h4v5" />
+        </svg>
+      );
+    case "conflictsPrevented":
+      return (
+        <svg {...common}>
+          <path d="M12 3 5 6v5c0 4.5 3 8.4 7 10 4-1.6 7-5.5 7-10V6l-7-3z" />
+          <path d="m9 12 2 2 4-4" />
+        </svg>
+      );
+    case "reroutesHandled":
+      return (
+        <svg {...common}>
+          <path d="M4 7h7a5 5 0 0 1 0 10H8" />
+          <path d="M11 14l-3 3 3 3" />
+          <path d="M20 7h-4" />
+        </svg>
+      );
+  }
+}
 
 export function AdminImpactPage() {
   const statsQ = usePoll(() => api.getImpactStats(), 15000);
   const stats = statsQ.data;
   const hasActivity = stats ? impactHasActivity(stats) : false;
-
 
   return (
     <div className="space-y-4">
@@ -93,27 +138,34 @@ export function AdminImpactPage() {
         </Card>
       ) : stats ? (
         <>
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4" aria-label="Impact counters">
-            {COUNTERS.map((counter) => (
-              <section
-                key={counter.key}
-                className="card"
-                aria-label={counter.label}
-                data-impact-counter={counter.key}
-              >
-                <div
-                  className={`inline-flex rounded-lg px-2 py-1 text-[11px] font-semibold uppercase tracking-wide ring-1 ring-inset ${TONE_LABEL[counter.tone]}`}
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4" aria-label="Impact counters" data-tour="impact-stats">
+            {COUNTERS.map((counter) => {
+              const tone = TONE_STYLES[counter.tone];
+              return (
+                <section
+                  key={counter.key}
+                  className="stat-card"
+                  aria-label={counter.label}
+                  data-impact-counter={counter.key}
                 >
-                  {counter.label}
-                </div>
-                <p className="mt-3 text-4xl font-bold tracking-tight text-brand-900 lg:text-5xl">
-                  <CountUp value={stats[counter.key]} />
-                </p>
-                <p className="mt-1 text-xs text-slate-600">{counter.helper}</p>
-              </section>
-            ))}
+                  <span className={`absolute inset-x-0 top-0 h-1 ${tone.bar} opacity-80`} aria-hidden="true" />
+                  <span
+                    className={`inline-flex h-10 w-10 items-center justify-center rounded-xl ring-1 ring-inset ${tone.icon}`}
+                    aria-hidden="true"
+                  >
+                    <CounterGlyph kind={counter.key} />
+                  </span>
+                  <p className="mt-3 font-display text-4xl font-extrabold tracking-tight text-brand-900 lg:text-5xl">
+                    <CountUp value={stats[counter.key]} />
+                  </p>
+                  <p className="mt-1 text-sm font-semibold text-brand-900">{counter.label}</p>
+                  <p className="mt-0.5 text-xs leading-relaxed text-slate-600">{counter.helper}</p>
+                </section>
+              );
+            })}
           </div>
 
+          <div data-tour="impact-summary">
           <Card title="Summary" subtitle="A plain-language read of the counters above.">
             <p className="text-base leading-relaxed text-brand-900" data-impact-summary>
               {impactSummary(stats)}
@@ -127,6 +179,7 @@ export function AdminImpactPage() {
               Counters refresh automatically every 15 seconds, or tap Refresh now.
             </p>
           </Card>
+          </div>
 
           {!hasActivity && (
             <EmptyState

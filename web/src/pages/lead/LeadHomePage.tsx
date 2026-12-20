@@ -9,6 +9,7 @@ import { FreshnessBadge } from "../../components/FreshnessBadge";
 import { BottomSheet } from "../../components/BottomSheet";
 import { QtyStepper } from "../../components/QtyStepper";
 import { ChipGroup, SegmentedControl } from "../../components/SegmentedControl";
+import { ForecastPanel } from "../../components/ForecastPanel";
 import { usePoll } from "../../hooks/usePoll";
 import { useCountdown } from "../../hooks/useCountdown";
 import { api, ConflictError } from "../../api";
@@ -263,12 +264,14 @@ export function LeadHomePage() {
         </div>
       )}
 
+      <ForecastPanel tourId="cold-night" />
+
       <div className="grid gap-4 lg:grid-cols-[1.45fr_1fr]">
         <Card
           title="Bundles at your point"
           subtitle="Grouped by status. Tap a row to confirm the physical count."
           action={
-            <button className="btn-primary hidden sm:inline-flex" onClick={() => setShowAdd(true)}>
+            <button data-tour="bundle-create" className="btn-primary inline-flex" onClick={() => setShowAdd(true)}>
               Add bundle
             </button>
           }
@@ -288,7 +291,7 @@ export function LeadHomePage() {
               }
             />
           ) : (
-            <div className="space-y-5">
+            <div className="space-y-5" data-tour="bundle-controls">
               {grouped.map((group) => (
                 <section key={group.status} aria-label={`${group.status} bundles`}>
                   <div className="mb-2 flex items-center justify-between gap-2">

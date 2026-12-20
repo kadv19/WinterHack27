@@ -14,7 +14,7 @@ export function CountdownRing({
   const progress = Math.max(0, Math.min(1, remainingMs / total));
   const radius = (size - 10) / 2;
   const circumference = 2 * Math.PI * radius;
-  const stroke = expired ? "#b91c1c" : remainingMs <= 20_000 ? "#dc2626" : remainingMs <= 60_000 ? "#d97706" : "#1f5f8b";
+  const stroke = expired ? "#b91c1c" : remainingMs <= 20_000 ? "#dc2626" : remainingMs <= 60_000 ? "#d97706" : "#14364d";
 
   return (
     <div
@@ -24,7 +24,7 @@ export function CountdownRing({
       aria-label={expired ? "Offer expired" : `Offer expires in ${label}`}
     >
       <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-hidden="true">
-        <circle cx={size / 2} cy={size / 2} r={radius} fill="none" stroke="#e7e2d8" strokeWidth="6" />
+        <circle cx={size / 2} cy={size / 2} r={radius} fill="none" stroke="#e8e1d7" strokeWidth="6" />
         <circle
           cx={size / 2}
           cy={size / 2}

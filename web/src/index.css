@@ -4,12 +4,13 @@
 
 :root {
   color-scheme: light;
-  --bg: #f7f4ef;
+  --bg: #faf8f5;
   --surface: #ffffff;
-  --text: #18384f;
-  --muted: #5f7485;
-  --brand: #1f5f8b;
+  --text: #14364d;
+  --muted: #5b7180;
+  --brand: #14364d;
   --warm: #e35a19;
+  --line: #e8e1d7;
 }
 
 html,
@@ -20,11 +21,17 @@ body,
 
 body {
   margin: 0;
-  font-family: "DM Sans", ui-sans-serif, system-ui, sans-serif;
+  font-family: "Inter", ui-sans-serif, system-ui, sans-serif;
   background: var(--bg);
   color: var(--text);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+}
+
+h1,
+h2,
+h3 {
+  font-family: "Plus Jakarta Sans", "Inter", ui-sans-serif, system-ui, sans-serif;
 }
 
 * {
@@ -44,7 +51,7 @@ a {
 }
 
 :where(a, button, input, select, textarea, [tabindex]):focus-visible {
-  outline: 3px solid #1f5f8b;
+  outline: 3px solid #14364d;
   outline-offset: 2px;
 }
 
@@ -74,10 +81,10 @@ html.demo-mode .text-\[11px\] {
     @apply inline-flex min-h-[44px] items-center justify-center rounded-xl bg-brand-700 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-brand-800 active:translate-y-px disabled:cursor-not-allowed disabled:opacity-60;
   }
   .btn-secondary {
-    @apply inline-flex min-h-[44px] items-center justify-center rounded-xl border border-brand-200 bg-white px-4 py-2.5 text-sm font-semibold text-brand-800 transition hover:bg-brand-50 active:translate-y-px disabled:cursor-not-allowed disabled:opacity-60;
+    @apply inline-flex min-h-[44px] items-center justify-center rounded-xl border border-sand-200 bg-white px-4 py-2.5 text-sm font-semibold text-brand-800 transition hover:border-brand-200 hover:bg-sand-50 active:translate-y-px disabled:cursor-not-allowed disabled:opacity-60;
   }
   .btn-warm {
-    @apply inline-flex min-h-[44px] items-center justify-center rounded-xl bg-warm-700 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-warm-800 active:translate-y-px disabled:cursor-not-allowed disabled:opacity-60;
+    @apply inline-flex min-h-[44px] items-center justify-center rounded-xl bg-warm-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-warm-700 active:translate-y-px disabled:cursor-not-allowed disabled:opacity-60;
   }
   .input {
     @apply min-h-[44px] w-full rounded-xl border border-sand-200 bg-white px-3 py-2 text-sm text-brand-900 outline-none ring-brand-300 placeholder:text-slate-500 focus:border-brand-400 focus:ring-2;
@@ -88,20 +95,31 @@ html.demo-mode .text-\[11px\] {
   .card {
     @apply rounded-2xl border border-sand-200 bg-white p-4 shadow-card;
   }
+  .stat-card {
+    @apply relative overflow-hidden rounded-2xl border border-sand-200 bg-white p-4 shadow-card transition hover:shadow-lift;
+  }
   .page-title {
-    @apply text-xl font-bold tracking-tight text-brand-900;
+    @apply font-display text-xl font-bold tracking-tight text-brand-900;
   }
   .muted {
     @apply text-sm text-slate-600;
   }
 }
 
+/* Warm humanitarian backdrop for hero surfaces (login, landing moments). */
+.hero-surface {
+  background:
+    radial-gradient(1100px 480px at 12% -12%, rgba(227, 90, 25, 0.1), transparent 62%),
+    radial-gradient(900px 420px at 92% -4%, rgba(20, 54, 77, 0.12), transparent 58%),
+    linear-gradient(180deg, #fdfcf9 0%, #faf8f5 52%, #f4f0ea 100%);
+}
+
 /* MapLibre popup tweaks */
 .maplibregl-popup-content {
   border-radius: 10px;
   padding: 10px 12px;
-  font-family: "DM Sans", ui-sans-serif, system-ui, sans-serif;
-  color: #18384f;
+  font-family: "Inter", ui-sans-serif, system-ui, sans-serif;
+  color: #14364d;
 }
 
 /* Reroute decision confirmation (disabled under prefers-reduced-motion) */

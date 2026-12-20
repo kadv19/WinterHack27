@@ -21,8 +21,8 @@ export default defineConfig(({ mode }) => {
           name: "Blanket Run",
           short_name: "BlanketRun",
           description: "The dispatcher that heals itself.",
-          theme_color: "#1f5f8b",
-          background_color: "#f7f4ef",
+          theme_color: "#14364d",
+          background_color: "#faf8f5",
           display: "standalone",
           start_url: "/",
           icons: [

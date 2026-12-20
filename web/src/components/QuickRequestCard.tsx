@@ -340,6 +340,7 @@ export function QuickRequestCard({
           </label>
           <textarea
             id="quick-request-text"
+            data-tour="quick-request-input"
             ref={textareaRef}
             className="input min-h-[96px] resize-y"
             placeholder="e.g. 30 people arriving tonight, mostly kids, no blankets left"
@@ -358,6 +359,7 @@ export function QuickRequestCard({
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
+            data-tour="voice-record"
             className={`inline-flex min-h-[52px] touch-none select-none items-center justify-center gap-2 rounded-2xl px-4 py-2.5 text-sm font-semibold shadow-sm transition active:translate-y-px disabled:cursor-not-allowed disabled:opacity-60 ${
               recording ? "bg-red-600 text-white" : "bg-brand-700 text-white hover:bg-brand-800"
             }`}
@@ -388,6 +390,7 @@ export function QuickRequestCard({
           </button>
           <button
             type="button"
+            data-tour="parse-request"
             className="btn-primary min-h-[52px]"
             onClick={() => void onParse()}
             disabled={parsing || submitting || recording}

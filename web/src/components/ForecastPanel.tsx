@@ -16,7 +16,7 @@ function itemLabel(itemKey: string): string {
   return `${itemTypeIcon(parsed.itemType)} ${itemTypeLabel(parsed.itemType)} · ${sizeLabel(parsed.size)}`;
 }
 
-function ForecastRow({ item }: { item: ForecastItem }) {
+function ForecastRow({ item, prepositionTourId }: { item: ForecastItem; prepositionTourId?: string }) {
   const [showSuggestion, setShowSuggestion] = useState(false);
   const shelterName = locationName(item.shelterId, `Shelter ${shortLocationId(item.shelterId)}`);
   const suggestion = item.prePosition;
@@ -42,6 +42,7 @@ function ForecastRow({ item }: { item: ForecastItem }) {
           )}
           <button
             type="button"
+            data-tour={prepositionTourId}
             className="btn-secondary min-h-[40px] px-3 py-1.5 text-xs"
             onClick={() => setShowSuggestion((prev) => !prev)}
             aria-expanded={showSuggestion}
@@ -61,12 +62,21 @@ function ForecastRow({ item }: { item: ForecastItem }) {
   );
 }
 
-export function ForecastPanel({ shelterId }: { shelterId?: string }) {
+export function ForecastPanel({
+  shelterId,
+  tourId,
+  prepositionTourId,
+}: {
+  shelterId?: string;
+  tourId?: string;
+  prepositionTourId?: string;
+}) {
   const query = useMemo(() => (shelterId ? { shelterId } : undefined), [shelterId]);
   const forecastQ = usePoll(() => api.getForecast(query), 30000);
   const items = forecastQ.data ?? [];
 
   return (
+    <div data-tour={tourId}>
     <Card
       title="Forecast"
       subtitle="Predicted need for the next cold period. Suggestions only — pre-positioning never mutates stock or needs."
@@ -82,11 +92,16 @@ export function ForecastPanel({ shelterId }: { shelterId?: string }) {
         />
       ) : (
         <ul className="space-y-3">
-          {items.map((item) => (
-            <ForecastRow key={`${item.shelterId}-${item.itemKey}`} item={item} />
+          {items.map((item, index) => (
+            <ForecastRow
+              key={`${item.shelterId}-${item.itemKey}`}
+              item={item}
+              prepositionTourId={index === 0 ? prepositionTourId : undefined}
+            />
           ))}
         </ul>
       )}
     </Card>
+    </div>
   );
 }

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Card } from "../../components/Card";
-import { LazyMapView as MapView, type MapMarker, type MapRoute } from "../../components/LazyMapView";
+import { LazyMapView as MapView, type MapMarker } from "../../components/LazyMapView";
 import { Spinner } from "../../components/Spinner";
 import { ErrorState } from "../../components/ErrorState";
 import { EmptyState } from "../../components/EmptyState";
@@ -31,6 +31,8 @@ import {
   type LatLng,
 } from "../../lib/geo";
 import { getImpact, recordDelivery, type ImpactSummary } from "../../lib/impact";
+import { useRoutes, type RouteLeg } from "../../lib/useRoutes";
+import { formatDistance, formatEta as formatRouteEta } from "../../lib/routing";
 import { injectMockReroute } from "../../mock/mockApi";
 import { getStoredLocale, t } from "../../i18n";
 import { isDemoMode } from "../../lib/demo";
@@ -82,6 +84,30 @@ function ItemSummary({ offer }: { offer: Offer }) {
           Size: {parsed ? sizeLabel(parsed.size) : offer.itemKey}
         </p>
       </div>
+    </div>
+  );
+}
+
+function WhyMatch({ reason }: { reason: string }) {
+  return (
+    <div className="flex gap-2 rounded-xl border border-brand-100 bg-white/80 px-3 py-2.5 text-sm text-brand-900">
+      <svg
+        className="mt-0.5 h-4 w-4 shrink-0 text-brand-600"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth={1.9}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-hidden="true"
+      >
+        <circle cx="12" cy="12" r="4" />
+        <path d="M12 3v2m0 14v2M3 12h2m14 0h2M5.6 5.6l1.4 1.4m10 10 1.4 1.4m0-12.8-1.4 1.4m-10 10-1.4 1.4" />
+      </svg>
+      <p>
+        <span className="font-semibold">Why this match: </span>
+        {reason}
+      </p>
     </div>
   );
 }
@@ -210,10 +236,29 @@ export function VolunteerHomePage() {
     return markers;
   }, [allocation, activePickup, activeShelter, position]);
 
-  const activeRoute = useMemo<MapRoute | undefined>(() => {
-    if (!activePickup || !activeShelter) return undefined;
-    return { coordinates: [[activePickup.lng, activePickup.lat], [activeShelter.lng, activeShelter.lat]] };
-  }, [activePickup, activeShelter]);
+  const routeLegs = useMemo<RouteLeg[]>(() => {
+    if (!allocation || !activePickup || !activeShelter) return [];
+    const legs: RouteLeg[] = [];
+    if (position) {
+      legs.push({
+        id: "driver-pickup",
+        from: position,
+        to: { lat: activePickup.lat, lng: activePickup.lng },
+        color: "#2563eb",
+      });
+    }
+    legs.push({
+      id: "pickup-shelter",
+      from: { lat: activePickup.lat, lng: activePickup.lng },
+      to: { lat: activeShelter.lat, lng: activeShelter.lng },
+      color: "#e35a19",
+      highlight: true,
+    });
+    return legs;
+  }, [allocation, activePickup, activeShelter, position]);
+
+  const { lines: activeRouteLines, results: activeRouteResults } = useRoutes(routeLegs);
+  const shelterLeg = activeRouteResults["pickup-shelter"];
 
   async function requestOffer(location: LatLng) {
     setBusy("find");
@@ -418,7 +463,7 @@ export function VolunteerHomePage() {
       </div>
 
       {conflict ? (
-        <Card title="Just claimed by someone else" subtitle="Here is your next best match." className="border-warm-200 bg-warm-50/50">
+        <Card title="Just claimed by someone else" subtitle="Here is your next best match." className="border-warm-200 bg-gradient-to-b from-warm-50/70 to-white">
           <div className="space-y-3">
             <div className="rounded-xl border border-warm-200 bg-white px-4 py-3" role="alert">
               <p className="text-sm font-semibold text-brand-900">{conflict.message}</p>
@@ -438,9 +483,9 @@ export function VolunteerHomePage() {
                     position={position}
                   />
                 </div>
-                <p className="mt-3 rounded-xl bg-brand-50 px-3 py-2 text-sm text-brand-900">
-                  <span className="font-semibold">Why this match: </span>{conflict.nextOffer.reason}
-                </p>
+                <div className="mt-3">
+                  <WhyMatch reason={conflict.nextOffer.reason} />
+                </div>
                 <button
                   className="btn-primary mt-3 w-full"
                   onClick={() => void acceptOffer(conflict.nextOffer!, true)}
@@ -470,7 +515,7 @@ export function VolunteerHomePage() {
           </div>
         </Card>
       ) : allocation ? (
-        <Card title="Active run" subtitle="Pickup and delivery steps for this allocation.">
+        <Card title="Active run" subtitle="Pickup and delivery steps for this allocation." className="border-brand-100">
           <div className="space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
@@ -487,14 +532,26 @@ export function VolunteerHomePage() {
               <StatusPill status={allocation.status} />
             </div>
 
-            <StatusSteps status={allocation.status} />
-
-            <MapView markers={activeMarkers} route={activeRoute} height={280} />
-            <div className="flex flex-wrap gap-3 text-xs text-slate-600">
-              <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-[#0f766e]" />You</span>
-              <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-[#1f5f8b]" />Pickup</span>
-              <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-[#e35a19]" />Shelter</span>
+            <div data-tour="status-steps">
+              <StatusSteps status={allocation.status} />
             </div>
+
+            <div data-tour="route-map">
+              <MapView
+                markers={activeMarkers}
+                routes={activeRouteLines}
+                height={300}
+                showLegend
+                focusId={position ? "driver" : null}
+              />
+            </div>
+            {shelterLeg && (
+              <p className="inline-flex items-center gap-1.5 rounded-full bg-sand-50 px-3 py-1 text-xs font-semibold text-brand-800 ring-1 ring-inset ring-sand-200">
+                <span className="h-1.5 w-1.5 rounded-full bg-warm-500" aria-hidden="true" />
+                To shelter: {formatDistance(shelterLeg.distanceM)} · {formatRouteEta(shelterLeg.durationS)}
+                {shelterLeg.approximate ? " (estimate)" : " by road"}
+              </p>
+            )}
 
             <div className="grid gap-2 sm:grid-cols-2">
               <button
@@ -518,17 +575,17 @@ export function VolunteerHomePage() {
           </div>
         </Card>
       ) : showOffer && offer ? (
+        <div data-tour="offer-card">
         <Card
           title="Your next pickup"
           subtitle="Reserved for a short time. Accept to lock it in."
           action={<CountdownRing expiresAt={offer.expiresAt} />}
+          className="border-brand-100 bg-gradient-to-b from-brand-50/50 to-white"
         >
           <div className="space-y-3">
             <ItemSummary offer={offer} />
             <RouteSummary offer={offer} bundle={offerBundle} position={position} />
-            <p className="rounded-xl bg-brand-50 px-3 py-2 text-sm text-brand-900">
-              <span className="font-semibold">Why this match: </span>{offer.reason}
-            </p>
+            <WhyMatch reason={offer.reason} />
 
             {offerCountdown.expired && (
               <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm font-semibold text-red-800" role="status">
@@ -560,6 +617,7 @@ export function VolunteerHomePage() {
             )}
           </div>
         </Card>
+        </div>
       ) : showDone && done ? (
         <Card title="Thank you" subtitle="This run is complete." className="border-emerald-200 bg-emerald-50/40">
           <div className="space-y-4 text-center">

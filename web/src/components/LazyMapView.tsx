@@ -1,17 +1,24 @@
 import { lazy, Suspense } from "react";
-import type { MapMarker, MapRoute } from "./MapView";
+import type { MapViewProps } from "./MapView";
 
 const MapViewInner = lazy(() =>
   import("./MapView").then((mod) => ({ default: mod.MapView })),
 );
 
-export type { MapMarker, MapRoute };
+export type {
+  MapMarker,
+  MapMarkerKind,
+  MapRoute,
+  MapRouteLine,
+  MapTheme,
+  MapViewProps,
+} from "./MapView";
 
 function MapSkeleton({
   height = 260,
   className = "",
 }: {
-  height?: number;
+  height?: number | string;
   className?: string;
 }) {
   return (
@@ -30,20 +37,11 @@ function MapSkeleton({
  * Code-split wrapper around MapView. maplibre-gl is the heaviest dependency in
  * the app, so the idle volunteer screen should not download or parse it.
  */
-export function LazyMapView({
-  markers,
-  route,
-  className = "",
-  height = 260,
-}: {
-  markers: MapMarker[];
-  route?: MapRoute;
-  className?: string;
-  height?: number;
-}) {
+export function LazyMapView(props: MapViewProps) {
+  const { height = 260, className = "" } = props;
   return (
     <Suspense fallback={<MapSkeleton height={height} className={className} />}>
-      <MapViewInner markers={markers} route={route} className={className} height={height} />
+      <MapViewInner {...props} />
     </Suspense>
   );
 }

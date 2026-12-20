@@ -1,0 +1,295 @@
+/* Map styling. Self-contained so it works with or without the new index.css. */
+
+.br-map {
+  --br-point: #1f5f8b;
+  --br-shelter: #e35a19;
+  --br-hub: #0f8f83;
+  --br-driver: #2563eb;
+  --br-card: #ffffff;
+  --br-card-text: #18384f;
+  --br-card-line: rgba(24, 56, 79, 0.12);
+  position: relative;
+  overflow: hidden;
+  border-radius: 20px;
+  border: 1px solid var(--br-card-line);
+  background: #e9eef2;
+  isolation: isolate;
+}
+
+.br-map--dark {
+  --br-card: #11202d;
+  --br-card-text: #f2f6fa;
+  --br-card-line: rgba(255, 255, 255, 0.14);
+  background: #0b1620;
+}
+
+.br-map__canvas {
+  width: 100%;
+  height: 100%;
+}
+
+/* ---------- markers ---------- */
+
+.br-marker {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--s, 34px);
+  height: var(--s, 34px);
+  cursor: pointer;
+}
+
+.br-marker:hover,
+.br-marker--focus {
+  z-index: 2;
+}
+
+.br-pin {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  background: var(--c);
+  border: 2.5px solid #fff;
+  border-radius: 12px;
+  box-shadow: 0 6px 16px -4px rgba(10, 30, 50, 0.45);
+  transition: transform 160ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.br-marker:hover .br-pin,
+.br-marker--focus .br-pin {
+  transform: scale(1.14);
+}
+
+.br-marker--shelter .br-pin,
+.br-marker--driver .br-pin {
+  border-radius: 999px;
+}
+
+.br-marker--focus .br-pin {
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--c) 35%, transparent), 0 8px 20px -4px rgba(10, 30, 50, 0.5);
+}
+
+.br-pin svg {
+  width: 55%;
+  height: 55%;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.br-marker--hub .br-pin svg {
+  fill: currentColor;
+}
+
+.br-label {
+  position: absolute;
+  top: calc(100% + 5px);
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: 132px;
+  padding: 2px 8px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 600 11px/16px "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  color: var(--br-card-text);
+  background: var(--br-card);
+  border: 1px solid var(--br-card-line);
+  border-radius: 999px;
+  box-shadow: 0 3px 10px -4px rgba(10, 30, 50, 0.35);
+  pointer-events: none;
+}
+
+/* driver: pulsing dot */
+.br-marker--driver {
+  width: 22px;
+  height: 22px;
+}
+
+.br-marker--driver .br-pin {
+  background: var(--c);
+  border-width: 3px;
+}
+
+.br-marker--driver::before {
+  content: "";
+  position: absolute;
+  inset: -9px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--c) 35%, transparent);
+  animation: br-pulse 1.8s ease-out infinite;
+}
+
+@keyframes br-pulse {
+  0% {
+    transform: scale(0.5);
+    opacity: 0.9;
+  }
+  100% {
+    transform: scale(1.25);
+    opacity: 0;
+  }
+}
+
+/* ---------- popup ---------- */
+
+.br-popup .maplibregl-popup-content {
+  padding: 10px 12px;
+  font: 500 13px/18px "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  color: var(--br-card-text, #18384f);
+  background: var(--br-card, #fff);
+  border: 1px solid var(--br-card-line, rgba(24, 56, 79, 0.12));
+  border-radius: 14px;
+  box-shadow: 0 12px 28px -12px rgba(10, 30, 50, 0.45);
+}
+
+.br-popup .maplibregl-popup-tip {
+  display: none;
+}
+
+.br-popup strong {
+  display: block;
+  font-weight: 700;
+}
+
+.br-popup span {
+  color: inherit;
+  opacity: 0.75;
+}
+
+/* ---------- overlays ---------- */
+
+.br-legend {
+  position: absolute;
+  left: 10px;
+  bottom: 10px;
+  z-index: 3;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  max-width: calc(100% - 20px);
+  padding: 6px 10px;
+  font: 600 11px/16px "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  color: var(--br-card-text);
+  background: color-mix(in srgb, var(--br-card) 90%, transparent);
+  border: 1px solid var(--br-card-line);
+  border-radius: 12px;
+  backdrop-filter: blur(6px);
+}
+
+.br-legend__item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.br-legend__swatch {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  background: var(--c);
+  border-radius: 3px;
+}
+
+.br-legend__swatch--round {
+  border-radius: 999px;
+}
+
+.br-legend__line {
+  display: inline-block;
+  width: 18px;
+  height: 0;
+  border-top: 3px solid var(--c, #e35a19);
+  border-radius: 2px;
+}
+
+.br-legend__line--dashed {
+  border-top-style: dashed;
+}
+
+.br-fit {
+  position: absolute;
+  top: 10px;
+  right: 50px;
+  z-index: 3;
+  display: inline-flex;
+  width: 36px;
+  height: 36px;
+  align-items: center;
+  justify-content: center;
+  color: var(--br-card-text);
+  background: var(--br-card);
+  border: 1px solid var(--br-card-line);
+  border-radius: 10px;
+  box-shadow: 0 3px 10px -4px rgba(10, 30, 50, 0.35);
+  cursor: pointer;
+}
+
+.br-fit:hover {
+  filter: brightness(0.97);
+}
+
+.br-fit:focus-visible {
+  outline: 3px solid #1f5f8b;
+  outline-offset: 2px;
+}
+
+.br-fit svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.br-map--dark .maplibregl-ctrl-group {
+  background: #11202d;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+.br-map--dark .maplibregl-ctrl-group button .maplibregl-ctrl-icon {
+  filter: invert(1);
+}
+
+.br-map .maplibregl-ctrl-group {
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.br-map .maplibregl-ctrl-attrib {
+  font-size: 10px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .br-marker,
+  .br-marker--driver::before {
+    animation: none;
+    transition: none;
+  }
+}
+
+/* ---------- moving flow dot along the active route ---------- */
+
+.br-flow-dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 999px;
+  background: #fff;
+  border: 3px solid var(--c, #e35a19);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--c, #e35a19) 28%, transparent),
+    0 2px 8px rgba(10, 30, 50, 0.35);
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .br-flow-dot {
+    display: none;
+  }
+}

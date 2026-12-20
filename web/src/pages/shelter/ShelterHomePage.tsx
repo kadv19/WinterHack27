@@ -91,6 +91,7 @@ export function ShelterHomePage() {
   }
 
   const anyReductionWarning = needs.some((need) => reducesBelowAllocated(need, valueFor(need)));
+  const urgentCount = needs.filter((need) => (need.deadline - now) / 3_600_000 <= 6).length;
 
   async function doUpdate(need: Need, qty: number) {
     const key = needKey(need);
@@ -178,6 +179,14 @@ export function ShelterHomePage() {
       <Card
         title="Today's needs"
         subtitle="Change the needed quantity, then tap Update. Reductions below allocated require a confirm step."
+        action={
+          urgentCount > 0 ? (
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-warm-50 px-2.5 py-1 text-[11px] font-bold uppercase tracking-wide text-warm-800 ring-1 ring-inset ring-warm-200">
+              <span className="h-1.5 w-1.5 rounded-full bg-warm-500" aria-hidden="true" />
+              {urgentCount} urgent
+            </span>
+          ) : undefined
+        }
       >
         {needsQ.loading && !needsQ.data ? (
           <Spinner label="Loading needs..." />
@@ -206,7 +215,20 @@ export function ShelterHomePage() {
                   const changed = isChanged(need);
                   const warning = reducesBelowAllocated(need, qty);
                   const hoursLeft = (need.deadline - now) / 3_600_000;
-                  const urgent = hoursLeft <= 6;
+                  const urgency =
+                    hoursLeft <= 0
+                      ? { label: "Overdue", wrap: "bg-red-50 text-red-800 ring-red-200", dot: "bg-red-500" }
+                      : hoursLeft <= 6
+                        ? { label: "Urgent", wrap: "bg-warm-50 text-warm-800 ring-warm-200", dot: "bg-warm-500" }
+                        : hoursLeft <= 24
+                          ? { label: "Due soon", wrap: "bg-amber-50 text-amber-800 ring-amber-200", dot: "bg-amber-500" }
+                          : { label: "On track", wrap: "bg-emerald-50 text-emerald-800 ring-emerald-200", dot: "bg-emerald-500" };
+                  const coverage =
+                    need.qtyNeeded > 0
+                      ? Math.min(1, need.qtyAllocated / need.qtyNeeded)
+                      : need.qtyAllocated > 0
+                        ? 1
+                        : 0;
                   const busy = busyKey === key;
                   const itemText = needItemLabel(need);
                   const sizeText = needSizeLabel(need);
@@ -216,14 +238,16 @@ export function ShelterHomePage() {
                       <td className="px-3 py-3 text-slate-700">{sizeText}</td>
                       <td className="px-3 py-3">
                         <div className="flex flex-col gap-1">
-                          <InlineStepper
-                            id={`need-qty-${index}`}
-                            label={`Needed quantity for ${itemText} ${sizeText}`}
-                            value={qty}
-                            onChange={(next) => setValueFor(need, next)}
-                            min={0}
-                            max={9999}
-                          />
+                          <div data-tour={index === 0 ? "needs-stepper" : undefined}>
+                            <InlineStepper
+                              id={`need-qty-${index}`}
+                              label={`Needed quantity for ${itemText} ${sizeText}`}
+                              value={qty}
+                              onChange={(next) => setValueFor(need, next)}
+                              min={0}
+                              max={9999}
+                            />
+                          </div>
                           {warning && (
                             <span className="text-[11px] font-semibold text-amber-900">
                               Below allocated ({need.qtyAllocated})
@@ -231,16 +255,31 @@ export function ShelterHomePage() {
                           )}
                         </div>
                       </td>
-                      <td className="px-3 py-3 font-semibold text-brand-900">{need.qtyAllocated}</td>
+                      <td className="px-3 py-3">
+                        <p className="font-semibold text-brand-900">{need.qtyAllocated}</p>
+                        <div className="mt-1 h-1.5 w-16 overflow-hidden rounded-full bg-sand-100" aria-hidden="true">
+                          <div
+                            className={`h-full rounded-full ${coverage >= 1 ? "bg-emerald-500" : "bg-brand-500"}`}
+                            style={{ width: `${coverage * 100}%` }}
+                          />
+                        </div>
+                      </td>
                       <td className="px-3 py-3 text-slate-700">{need.qtyDelivered}</td>
                       <td className="px-3 py-3">
-                        <span className={`text-sm font-semibold ${urgent ? "text-warm-700" : "text-brand-800"}`}>
-                          {formatDeadline(need.deadline, now)}
+                        <span
+                          className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold ring-1 ring-inset ${urgency.wrap}`}
+                        >
+                          <span className={`h-1.5 w-1.5 rounded-full ${urgency.dot}`} aria-hidden="true" />
+                          {urgency.label}
                         </span>
+                        <p className="mt-1 text-sm font-semibold text-brand-800">
+                          {formatDeadline(need.deadline, now)}
+                        </p>
                       </td>
                       <td className="px-3 py-3">
                         <button
                           type="button"
+                          data-tour={index === 0 ? "needs-update" : undefined}
                           className="btn-primary min-h-[44px] px-3 py-2"
                           onClick={() => onUpdateClick(need)}
                           disabled={!changed || !!busyKey}
@@ -258,7 +297,7 @@ export function ShelterHomePage() {
         )}
       </Card>
 
-      <ForecastPanel shelterId={shelter.id} />
+      <ForecastPanel shelterId={shelter.id} tourId="forecast" prepositionTourId="preposition" />
 
       {isMock ? (
         <Card title="Incoming deliveries" subtitle="Volunteers currently on the way to this shelter.">

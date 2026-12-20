@@ -147,6 +147,7 @@ export function AdminLedgerPage() {
         <Counter label="Holds expired" value={counters.holdsExpired} tone="green" />
       </div>
 
+      <div data-tour="ledger">
       <Card
         title="Event timeline"
         subtitle="Human-readable actions, with raw before/after for audit."
@@ -280,6 +281,7 @@ export function AdminLedgerPage() {
           </div>
         )}
       </Card>
+      </div>
     </div>
   );
 }

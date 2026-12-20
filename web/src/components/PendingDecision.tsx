@@ -541,7 +541,8 @@ export function PendingDecision({
 
   return (
     <div
-      className="fixed inset-0 z-[70] overflow-y-auto bg-[#f7f4ef]"
+      data-tour="reroute-card"
+      className="fixed inset-0 z-[70] overflow-y-auto bg-sand-50"
       role="dialog"
       aria-modal="true"
       aria-labelledby="reroute-headline"

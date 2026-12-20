@@ -72,6 +72,10 @@ export function AdminHomePage() {
   const byPoint = useMemo(() => groupByPoint(bundles), [bundles]);
 
   const markers: MapMarker[] = useMemo(() => {
+    const maxUnmet = Math.max(
+      1,
+      ...fixtures.locations.filter((l) => l.type === "SHELTER").map((l) => unmetForShelter(needs, l.id)),
+    );
     return fixtures.locations.map((l) => {
       if (l.type === "SHELTER") {
         const unmet = unmetForShelter(needs, l.id);
@@ -83,6 +87,7 @@ export function AdminHomePage() {
           label: l.name,
           color: needColor(unmet),
           badge: unmet > 0 ? `${unmet} unmet` : "covered",
+          weight: Math.min(1, unmet / maxUnmet),
         };
       }
       if (l.type === "HUB") {
@@ -151,7 +156,7 @@ export function AdminHomePage() {
             <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-[#059669]" />Stock/covered (healthy)</span>
             <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-[#d97706]" />Low stock / moderate unmet need</span>
             <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-[#dc2626]" />No stock / high unmet need</span>
-            <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-[#7c3aed]" />Hub marker shape</span>
+            <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-[#0f8f83]" />Hub / distribution center</span>
           </div>
           <p className="mt-2 text-xs text-slate-600">Tap markers for name and stock/unmet summary.</p>
         </Card>
