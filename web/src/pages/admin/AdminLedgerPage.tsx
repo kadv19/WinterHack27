@@ -8,6 +8,7 @@ import type { Event } from "@shared/contract";
 import { eventSentence, isEventToday, shortId } from "../../lib/ledger";
 import { formatDateTime } from "../../lib/time";
 import { useToast } from "../../components/ToastProvider";
+import { isDemoMode } from "../../lib/demo";
 
 type LoadState = "idle" | "loading" | "refreshing" | "error";
 
@@ -150,7 +151,7 @@ export function AdminLedgerPage() {
         title="Event timeline"
         subtitle="Human-readable actions, with raw before/after for audit."
         action={
-          <div className="text-xs text-slate-500">
+          <div className="text-xs text-slate-600">
             {autoRefresh ? "Auto-refreshing every 10s" : "Auto-refresh off"}
           </div>
         }
@@ -218,7 +219,7 @@ export function AdminLedgerPage() {
           />
         ) : (
           <div className="space-y-3">
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-slate-600">
               Showing {filtered.length} of {events.length} loaded event{events.length === 1 ? "" : "s"}.
             </p>
             <ol className="space-y-3" aria-label="Ledger events">
@@ -242,27 +243,29 @@ export function AdminLedgerPage() {
                         </div>
                       </div>
                     </div>
-                    <div className="shrink-0 pl-5 text-xs text-slate-500 sm:pl-0 sm:text-right">
+                    <div className="shrink-0 pl-5 text-xs text-slate-600 sm:pl-0 sm:text-right">
                       <time dateTime={new Date(e.ts).toISOString()}>{formatDateTime(e.ts)}</time>
                     </div>
                   </div>
 
+                  {!isDemoMode() && (
                   <details className="mt-3 rounded-lg border border-sand-200 bg-white">
                     <summary className="flex min-h-[44px] cursor-pointer list-none items-center justify-between gap-2 px-3 py-2 text-sm font-medium text-brand-800">
                       <span>View before/after JSON</span>
-                      <span className="text-xs text-slate-500">Tap to expand</span>
+                      <span className="text-xs text-slate-600">Tap to expand</span>
                     </summary>
                     <div className="grid gap-3 border-t border-sand-200 p-3 md:grid-cols-2">
                       <div>
-                        <p className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-slate-500">Before</p>
+                        <p className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-slate-600">Before</p>
                         <pre className="overflow-x-auto rounded-lg bg-sand-50 p-3 text-xs text-slate-700 ring-1 ring-inset ring-sand-200">{diffJson(e.before)}</pre>
                       </div>
                       <div>
-                        <p className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-slate-500">After</p>
+                        <p className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-slate-600">After</p>
                         <pre className="overflow-x-auto rounded-lg bg-sand-50 p-3 text-xs text-slate-700 ring-1 ring-inset ring-sand-200">{diffJson(e.after)}</pre>
                       </div>
                     </div>
                   </details>
+                  )}
                 </li>
               ))}
             </ol>

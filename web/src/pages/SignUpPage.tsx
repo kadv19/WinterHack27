@@ -25,7 +25,7 @@ export function SignUpPage() {
   }
 
   return (
-    <div className="min-h-screen bg-sand-50 px-4 py-8">
+    <main className="min-h-screen bg-sand-50 px-4 py-8">
       <div className="mx-auto flex min-h-[calc(100vh-4rem)] w-full max-w-md items-center">
         <div className="w-full card">
           <h1 className="text-xl font-bold text-brand-900">Create account</h1>
@@ -61,6 +61,6 @@ export function SignUpPage() {
           </p>
         </div>
       </div>
-    </div>
+    </main>
   );
 }

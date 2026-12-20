@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { Link } from "react-router-dom";
 import { Card } from "../../components/Card";
-import { MapView, type MapMarker } from "../../components/MapView";
+import { LazyMapView as MapView, type MapMarker } from "../../components/LazyMapView";
 import { Spinner } from "../../components/Spinner";
 import { ErrorState } from "../../components/ErrorState";
 import { EmptyState } from "../../components/EmptyState";
@@ -120,9 +120,14 @@ export function AdminHomePage() {
           <h1 className="page-title">Operations overview</h1>
           <p className="muted mt-1">Live view of stock, unmet need, and dispatch activity.</p>
         </div>
-        <Link className="btn-secondary self-start" to="/admin/ledger">
-          Open ledger
-        </Link>
+        <div className="flex flex-wrap gap-2 self-start">
+          <Link className="btn-secondary" to="/admin/impact">
+            Impact
+          </Link>
+          <Link className="btn-secondary" to="/admin/ledger">
+            Open ledger
+          </Link>
+        </div>
       </div>
 
       {statsQ.loading && !statsQ.data ? (
@@ -133,7 +138,7 @@ export function AdminHomePage() {
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
           <Stat label="Items delivered" value={statsQ.data.itemsDelivered} tone="green" />
           <Stat label="Shelters served" value={statsQ.data.sheltersServed} tone="brand" />
-          <Stat label="Conflicts prevented" value={statsQ.data.conflictsPrevented} tone="warm" />
+          <Stat label="Double-claims prevented" value={statsQ.data.conflictsPrevented} tone="warm" />
           <Stat label="Reroutes handled" value={statsQ.data.reroutesHandled} tone="brand" />
           <Stat label="Holds expired" value={statsQ.data.holdsExpired} tone="warm" />
         </div>
@@ -148,7 +153,7 @@ export function AdminHomePage() {
             <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-[#dc2626]" />No stock / high unmet need</span>
             <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-[#7c3aed]" />Hub marker shape</span>
           </div>
-          <p className="mt-2 text-xs text-slate-500">Tap markers for name and stock/unmet summary.</p>
+          <p className="mt-2 text-xs text-slate-600">Tap markers for name and stock/unmet summary.</p>
         </Card>
 
         <Card title="Inventory by collection point" subtitle="Live bundle counts grouped by point.">
@@ -171,7 +176,7 @@ export function AdminHomePage() {
                     <div className="mb-2 flex items-center justify-between gap-2">
                       <div>
                         <h3 className="text-sm font-semibold text-brand-900">{point.name}</h3>
-                        <p className="text-xs text-slate-500">{point.type === "HUB" ? "Hub / distribution center" : "Collection point"}</p>
+                        <p className="text-xs text-slate-600">{point.type === "HUB" ? "Hub / distribution center" : "Collection point"}</p>
                       </div>
                       <span className="inline-flex items-center rounded-full bg-sand-100 px-2.5 py-1 text-xs font-semibold text-slate-700 ring-1 ring-inset ring-sand-200">
                         {total} items
@@ -182,7 +187,7 @@ export function AdminHomePage() {
                     ) : (
                       <div className="overflow-x-auto rounded-xl border border-sand-200">
                         <table className="min-w-full divide-y divide-sand-200 text-left text-sm">
-                          <thead className="bg-sand-50 text-xs uppercase tracking-wide text-slate-500">
+                          <thead className="bg-sand-50 text-xs uppercase tracking-wide text-slate-600">
                             <tr>
                               <th className="px-3 py-2 font-semibold">Item</th>
                               <th className="px-3 py-2 font-semibold">Size</th>
@@ -246,7 +251,7 @@ function RecentLedgerPreview() {
             <p className="text-sm font-semibold text-brand-900">{e.type.replace(/_/g, " ")}</p>
             <p className="mt-0.5 text-xs text-slate-600">Actor: {e.actor}</p>
           </div>
-          <span className="shrink-0 text-[11px] text-slate-500">{formatDateTime(e.ts)}</span>
+          <span className="shrink-0 text-[11px] text-slate-600">{formatDateTime(e.ts)}</span>
         </div>
       ))}
       <div className="pt-1">

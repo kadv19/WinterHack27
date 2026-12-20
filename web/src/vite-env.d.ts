@@ -12,6 +12,8 @@ interface ImportMetaEnv {
   readonly VITE_SHELTER_ID?: string;
   /** Optional POST endpoint that synthesizes speech via Amazon Polly. */
   readonly VITE_POLLY_URL?: string;
+  /** Presentation mode: larger type, hide debug controls, show presenter panel. */
+  readonly VITE_DEMO?: string;
 }
 
 interface ImportMeta {

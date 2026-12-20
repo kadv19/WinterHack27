@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { DATA_REFRESH_EVENT } from "../lib/demo";
 
 export interface UsePollResult<T> {
   data: T | null;
@@ -73,20 +74,30 @@ export function usePoll<T>(fn: () => Promise<T>, intervalMs: number): UsePollRes
     }
   }, [data, intervalMs, schedule]);
 
+  const refreshRef = useRef(refresh);
+  refreshRef.current = refresh;
+
   useEffect(() => {
     mountedRef.current = true;
     void tick();
     const onVis = () => {
       if (document.visibilityState === "visible") {
         backoffRef.current = intervalMs;
-        void refresh();
+        void refreshRef.current();
       }
     };
+    const onDataRefresh = () => {
+      if (document.visibilityState === "hidden") return;
+      backoffRef.current = intervalMs;
+      void refreshRef.current();
+    };
     document.addEventListener("visibilitychange", onVis);
+    window.addEventListener(DATA_REFRESH_EVENT, onDataRefresh);
     return () => {
       mountedRef.current = false;
       clear();
       document.removeEventListener("visibilitychange", onVis);
+      window.removeEventListener(DATA_REFRESH_EVENT, onDataRefresh);
     };
   }, [intervalMs]); // eslint-disable-line react-hooks/exhaustive-deps
 

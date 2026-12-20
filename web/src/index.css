@@ -43,6 +43,32 @@ a {
   text-decoration: none;
 }
 
+:where(a, button, input, select, textarea, [tabindex]):focus-visible {
+  outline: 3px solid #1f5f8b;
+  outline-offset: 2px;
+}
+
+/* Presentation mode: scale rem-based type and small fixed labels up a notch. */
+html.demo-mode {
+  font-size: 118%;
+}
+
+html.demo-mode .text-\[10px\] {
+  font-size: 0.76rem;
+}
+
+html.demo-mode .text-\[11px\] {
+  font-size: 0.82rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+  }
+}
+
 @layer components {
   .btn-primary {
     @apply inline-flex min-h-[44px] items-center justify-center rounded-xl bg-brand-700 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-brand-800 active:translate-y-px disabled:cursor-not-allowed disabled:opacity-60;
@@ -51,10 +77,10 @@ a {
     @apply inline-flex min-h-[44px] items-center justify-center rounded-xl border border-brand-200 bg-white px-4 py-2.5 text-sm font-semibold text-brand-800 transition hover:bg-brand-50 active:translate-y-px disabled:cursor-not-allowed disabled:opacity-60;
   }
   .btn-warm {
-    @apply inline-flex min-h-[44px] items-center justify-center rounded-xl bg-warm-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-warm-700 active:translate-y-px disabled:cursor-not-allowed disabled:opacity-60;
+    @apply inline-flex min-h-[44px] items-center justify-center rounded-xl bg-warm-700 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-warm-800 active:translate-y-px disabled:cursor-not-allowed disabled:opacity-60;
   }
   .input {
-    @apply min-h-[44px] w-full rounded-xl border border-sand-200 bg-white px-3 py-2 text-sm text-brand-900 outline-none ring-brand-300 placeholder:text-slate-400 focus:border-brand-400 focus:ring-2;
+    @apply min-h-[44px] w-full rounded-xl border border-sand-200 bg-white px-3 py-2 text-sm text-brand-900 outline-none ring-brand-300 placeholder:text-slate-500 focus:border-brand-400 focus:ring-2;
   }
   .label {
     @apply mb-1 block text-sm font-medium text-brand-900;

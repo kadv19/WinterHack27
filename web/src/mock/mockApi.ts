@@ -17,8 +17,12 @@ import { estimateEtaMinutes, haversineKm } from "../lib/geo";
 type AnyRoute = (typeof API_ROUTES)[RouteName];
 
 const MOCK_VOLUNTEER_ID = "volunteer:Ravi";
+const MOCK_STORAGE_KEY = "blanket_run_mock_state_v2";
+const MOCK_REROUTE_HISTORY_KEY = "blanket_run_reroute_history_v1";
+const MOCK_LOCAL_IMPACT_KEY = "blanket_run_impact_v1";
 
 interface MockState {
+  rev?: number;
   fixtures: Fixtures;
   bundles: Bundle[];
   needs: Need[];
@@ -27,6 +31,103 @@ interface MockState {
   decisions: Decision[];
   decisionResults: Record<string, Decision>;
   events: Event[];
+}
+
+function hasBrowserStorage(): boolean {
+  return typeof window !== "undefined" && typeof window.localStorage !== "undefined";
+}
+
+function isMockState(value: unknown): value is MockState {
+  if (!value || typeof value !== "object") return false;
+  const v = value as Partial<MockState>;
+  return (
+    !!v.fixtures &&
+    Array.isArray(v.fixtures.locations) &&
+    Array.isArray(v.bundles) &&
+    Array.isArray(v.needs) &&
+    Array.isArray(v.offers) &&
+    Array.isArray(v.allocations) &&
+    Array.isArray(v.decisions) &&
+    Array.isArray(v.events) &&
+    !!v.decisionResults &&
+    typeof v.decisionResults === "object"
+  );
+}
+
+function readStoredState(): MockState | null {
+  if (!hasBrowserStorage()) return null;
+  try {
+    const raw = window.localStorage.getItem(MOCK_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed: unknown = JSON.parse(raw);
+    return isMockState(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function persistState(state: MockState, notify = true): void {
+  state.rev = (state.rev ?? 0) + 1;
+  if (hasBrowserStorage()) {
+    try {
+      window.localStorage.setItem(MOCK_STORAGE_KEY, JSON.stringify(state));
+    } catch {
+      // Storage may be full or blocked; the in-memory state still works.
+    }
+  }
+  if (notify && typeof window !== "undefined") {
+    window.dispatchEvent(new Event("blanket-run:refresh"));
+  }
+}
+
+/** Mock-only presenter helper: clear the shared mock store so the demo can run again. */
+export function resetMockState(): void {
+  const g = globalThis as unknown as { __blanketRunMock?: MockState };
+  g.__blanketRunMock = undefined;
+  if (hasBrowserStorage()) {
+    try {
+      window.localStorage.removeItem(MOCK_STORAGE_KEY);
+    } catch {
+      // ignore
+    }
+  }
+  if (typeof window !== "undefined") {
+    try {
+      window.sessionStorage.removeItem(MOCK_REROUTE_HISTORY_KEY);
+      window.sessionStorage.removeItem(MOCK_LOCAL_IMPACT_KEY);
+    } catch {
+      // ignore
+    }
+    window.dispatchEvent(new Event("blanket-run:refresh"));
+  }
+}
+
+if (typeof window !== "undefined") {
+  window.addEventListener("storage", (event) => {
+    if (event.key !== MOCK_STORAGE_KEY) return;
+    const g = globalThis as unknown as { __blanketRunMock?: MockState };
+    if (event.newValue === null) {
+      // Another tab reset the demo.
+      g.__blanketRunMock = undefined;
+      try {
+        window.sessionStorage.removeItem(MOCK_REROUTE_HISTORY_KEY);
+        window.sessionStorage.removeItem(MOCK_LOCAL_IMPACT_KEY);
+      } catch {
+        // ignore
+      }
+      window.dispatchEvent(new Event("blanket-run:refresh"));
+      return;
+    }
+    try {
+      const next: unknown = JSON.parse(event.newValue);
+      if (isMockState(next)) {
+        g.__blanketRunMock = next;
+        window.dispatchEvent(new Event("blanket-run:refresh"));
+      }
+    } catch {
+      // ignore malformed storage updates
+    }
+  });
 }
 
 function now() {
@@ -47,6 +148,11 @@ function deepClone<T>(v: T): T {
 
 function getState(): MockState {
   const g = globalThis as unknown as { __blanketRunMock?: MockState };
+  // Keep multiple tabs (volunteer phone view + admin desktop view) in sync.
+  const stored = readStoredState();
+  if (stored && (!g.__blanketRunMock || (stored.rev ?? 0) > (g.__blanketRunMock.rev ?? 0))) {
+    g.__blanketRunMock = stored;
+  }
   if (!g.__blanketRunMock) {
     const fixtures = buildFixtures({
       centerLat: Number(import.meta.env.VITE_SEED_CENTER_LAT || 12.9716),
@@ -271,6 +377,7 @@ function getState(): MockState {
       decisionResults: {},
       events,
     };
+    if (hasBrowserStorage()) persistState(g.__blanketRunMock, false);
   }
   return g.__blanketRunMock;
 }
@@ -319,6 +426,7 @@ function maybeConflict(name: RouteName, state: MockState, mock?: MockOptions) {
       offer.status = "EXPIRED";
       const next = createNextOffer(state, offer);
       if (next) state.offers.unshift(next);
+      persistState(state);
       throw new ConflictError({
         error: "Just claimed by someone else.",
         code: "OFFER_ALREADY_CLAIMED",
@@ -399,6 +507,112 @@ function applyDecisionToAllocation(
   alloc.updatedAt = now();
 }
 
+function applyNeedSplit(
+  state: MockState,
+  decision: Decision,
+  qty: number,
+  chosenShelterId?: string,
+): void {
+  const originalNeed = state.needs.find(
+    (n) => n.shelterId === decision.shelterId && n.itemKey === decision.itemKey,
+  );
+  if (originalNeed) {
+    originalNeed.qtyAllocated = Math.max(0, originalNeed.qtyAllocated - qty);
+    originalNeed.updatedAt = now();
+  }
+  if (chosenShelterId && chosenShelterId !== decision.shelterId) {
+    const dest = state.needs.find(
+      (n) => n.shelterId === chosenShelterId && n.itemKey === decision.itemKey,
+    );
+    if (dest) {
+      dest.qtyAllocated = Math.min(dest.qtyNeeded, dest.qtyAllocated + qty);
+      dest.updatedAt = now();
+    }
+  }
+}
+
+function createRerouteDecisionFor(
+  state: MockState,
+  allocation: Allocation,
+  itemKey: string,
+  surplusQty: number,
+): Decision | null {
+  const locations = state.fixtures.locations;
+  const shelters = locations.filter((l) => l.type === "SHELTER");
+  const original = shelters.find((s) => s.id === allocation.shelterId) ?? shelters[0];
+  if (!original) return null;
+  const hub = locations.find((l) => l.type === "HUB");
+  const otherNeed = state.needs
+    .filter(
+      (n) =>
+        n.shelterId !== original.id &&
+        n.itemKey === itemKey &&
+        n.qtyNeeded - n.qtyAllocated > 0,
+    )
+    .sort((a, b) => b.qtyNeeded - b.qtyAllocated - (a.qtyNeeded - a.qtyAllocated))[0];
+  const other =
+    shelters.find((s) => s.id === otherNeed?.shelterId) ??
+    shelters.find((s) => s.id !== original.id) ??
+    original;
+  const kmA = roundKmValue(haversineKm(original, other));
+  const kmB = hub ? roundKmValue(haversineKm(original, hub)) : 2.4;
+  const decision: Decision = {
+    decisionId: uid("decision"),
+    allocationId: allocation.allocationId,
+    volunteerId: allocation.volunteerId,
+    shelterId: original.id,
+    itemKey,
+    surplusQty,
+    options: [
+      {
+        id: "A",
+        kind: "SHELTER",
+        qty: surplusQty,
+        shelterId: other.id,
+        shelterName: other.name,
+        distanceKm: kmA,
+        etaMinutes: Math.max(1, estimateEtaMinutes(kmA)),
+        reason: "Closest shelter with unmet need for the same item.",
+      },
+      {
+        id: "B",
+        kind: "HUB",
+        qty: surplusQty,
+        hubId: hub?.id,
+        hubName: hub?.name ?? "Central Hub",
+        distanceKm: kmB,
+        etaMinutes: Math.max(1, estimateEtaMinutes(kmB)),
+        reason: "Return surplus to hub for later dispatch.",
+      },
+      {
+        id: "C",
+        kind: "MANUAL",
+        qty: surplusQty,
+        reason: "Choose a different shelter manually.",
+        requiresInput: ["shelterId", "qty"],
+      },
+    ],
+    recommendation: "A",
+    status: "PENDING",
+    expiresAt: now() + 90_000,
+    createdAt: now(),
+  };
+  state.decisions = [
+    decision,
+    ...state.decisions.filter((d) => d.status !== "PENDING"),
+  ];
+  state.events.unshift({
+    id: uid("evt"),
+    entityId: decision.decisionId,
+    ts: now(),
+    type: "REROUTE_DECISION_CREATED",
+    actor: "system",
+    after: deepClone(decision),
+    ledgerPk: "ALL",
+  });
+  return decision;
+}
+
 function applyTimeoutDecision(state: MockState, decision: Decision): Decision {
   if (decision.status !== "PENDING") return decision;
   const before = deepClone(decision);
@@ -416,6 +630,7 @@ function applyTimeoutDecision(state: MockState, decision: Decision): Decision {
   if (recommended) {
     applyDecisionToAllocation(state, decision, recommended, recommended.shelterId);
   }
+  applyNeedSplit(state, decision, decision.chosenQty ?? decision.surplusQty, decision.chosenShelterId);
   state.events.unshift({
     id: uid("evt"),
     entityId: decision.decisionId,
@@ -536,6 +751,7 @@ export function injectMockReroute(): Decision {
     after: deepClone(decision),
     ledgerPk: "ALL",
   });
+  persistState(state);
   return deepClone(decision);
 }
 
@@ -547,7 +763,10 @@ export function expireMockDecision(decisionId?: string): Decision | null {
       ? state.decisions.find((d) => d.decisionId === decisionId)
       : state.decisions.find((d) => d.status === "PENDING")) ?? null;
   if (!decision) return null;
-  if (decision.status === "PENDING") decision.expiresAt = now() - 1_000;
+  if (decision.status === "PENDING") {
+    decision.expiresAt = now() - 1_000;
+    persistState(state);
+  }
   return deepClone(decision);
 }
 
@@ -607,6 +826,7 @@ export async function mockRequest<N extends RouteName>(
         },
         ledgerPk: "ALL",
       });
+      persistState(state);
       return created;
     }
     case "confirmBundle": {
@@ -626,6 +846,7 @@ export async function mockRequest<N extends RouteName>(
         after: deepClone(b),
         ledgerPk: "ALL",
       });
+      persistState(state);
       return b;
     }
     case "listNeeds": {
@@ -652,6 +873,26 @@ export async function mockRequest<N extends RouteName>(
         after: deepClone(n),
         ledgerPk: "ALL",
       });
+      // Mirror the backend Needs stream: reducing below allocated triggers a reroute.
+      if (n.qtyNeeded < n.qtyAllocated) {
+        const active = state.allocations.find(
+          (a) =>
+            a.volunteerId === MOCK_VOLUNTEER_ID &&
+            a.shelterId === n.shelterId &&
+            a.itemKey === itemKey &&
+            a.status === "IN_TRANSIT",
+        );
+        const alreadyPending =
+          active &&
+          state.decisions.some(
+            (d) => d.allocationId === active.allocationId && d.status === "PENDING",
+          );
+        if (active && !alreadyPending) {
+          const over = Math.min(active.qty, n.qtyAllocated - n.qtyNeeded);
+          if (over > 0) createRerouteDecisionFor(state, active, itemKey, over);
+        }
+      }
+      persistState(state);
       return n;
     }
     case "parseRequest": {
@@ -787,6 +1028,7 @@ export async function mockRequest<N extends RouteName>(
         after: offer,
         ledgerPk: "ALL",
       });
+      persistState(state);
       return offer;
     }
     case "acceptOffer": {
@@ -826,7 +1068,18 @@ export async function mockRequest<N extends RouteName>(
         simulated: true,
       };
       state.allocations.unshift(alloc);
+      const need = state.needs.find(
+        (n) => n.shelterId === offer.shelterId && n.itemKey === offer.itemKey,
+      );
+      if (need) {
+        need.qtyAllocated = Math.min(
+          need.qtyNeeded,
+          need.qtyAllocated + offer.qty,
+        );
+        need.updatedAt = now();
+      }
       state.events.unshift({ id: uid("evt"), entityId: alloc.allocationId, ts: now(), type: "ALLOCATION_CREATED", actor: offer.volunteerId, after: alloc, ledgerPk: "ALL" });
+      persistState(state);
       return alloc;
     }
     case "declineOffer": {
@@ -844,6 +1097,7 @@ export async function mockRequest<N extends RouteName>(
         bundle.offerId = undefined;
       }
       state.events.unshift({ id: uid("evt"), entityId: offer.offerId, ts: now(), type: "OFFER_DECLINED", actor: offer.volunteerId, after: offer, ledgerPk: "ALL" });
+      persistState(state);
       return offer;
     }
     case "pickupAllocation": {
@@ -855,6 +1109,7 @@ export async function mockRequest<N extends RouteName>(
       const bundle = state.bundles.find((b) => b.bundleId === alloc.bundleId);
       if (bundle) bundle.status = "IN_TRANSIT";
       state.events.unshift({ id: uid("evt"), entityId: alloc.allocationId, ts: now(), type: "ALLOCATION_PICKED_UP", actor: "volunteer:mock", after: alloc, ledgerPk: "ALL" });
+      persistState(state);
       return alloc;
     }
     case "deliverAllocation": {
@@ -865,7 +1120,15 @@ export async function mockRequest<N extends RouteName>(
       alloc.updatedAt = now();
       const bundle = state.bundles.find((b) => b.bundleId === alloc.bundleId);
       if (bundle) bundle.status = "DELIVERED";
+      const need = state.needs.find(
+        (n) => n.shelterId === alloc.shelterId && n.itemKey === alloc.itemKey,
+      );
+      if (need) {
+        need.qtyDelivered += alloc.qty;
+        need.updatedAt = now();
+      }
       state.events.unshift({ id: uid("evt"), entityId: alloc.allocationId, ts: now(), type: "ALLOCATION_DELIVERED", actor: "volunteer:mock", after: alloc, ledgerPk: "ALL" });
+      persistState(state);
       return alloc;
     }
     case "getMeOffers": {
@@ -877,9 +1140,14 @@ export async function mockRequest<N extends RouteName>(
         )
         .slice(0, 5);
       if (opts.mock?.expireOffers) {
+        let changed = false;
         for (const o of offers) {
-          if (o.status === "PENDING") o.expiresAt = now() - 1_000;
+          if (o.status === "PENDING" && o.expiresAt > now()) {
+            o.expiresAt = now() - 1_000;
+            changed = true;
+          }
         }
+        if (changed) persistState(state);
       }
       return {
         offers,
@@ -911,6 +1179,7 @@ export async function mockRequest<N extends RouteName>(
         opts.mock?.simulateConflict
       ) {
         applyTimeoutDecision(state, decision);
+        persistState(state);
         throw new ConflictError({
           error: "Time ran out. The recommended option was applied",
           code: "DECISION_TIMEOUT",
@@ -963,6 +1232,7 @@ export async function mockRequest<N extends RouteName>(
       else delete decision.chosenShelterId;
       decision.decidedAt = now();
       applyDecisionToAllocation(state, decision, option, chosenShelterId);
+      applyNeedSplit(state, decision, qty, chosenShelterId);
       state.events.unshift({
         id: uid("evt"),
         entityId: decision.decisionId,
@@ -977,6 +1247,7 @@ export async function mockRequest<N extends RouteName>(
       if (opts.idempotencyKey) {
         state.decisionResults[opts.idempotencyKey] = deepClone(decision);
       }
+      persistState(state);
       return decision;
     }
     case "getForecast": {
@@ -1022,17 +1293,26 @@ export async function mockRequest<N extends RouteName>(
       return { events: slice, nextCursor: nextOffset < sorted.length ? String(nextOffset) : null };
     }
     case "getImpactStats": {
-      const deliveredEvents = state.events.filter((e) => e.type === "ALLOCATION_DELIVERED").length;
+      // Derived from the same append-only Events ledger the admin screen shows.
+      const deliveredEvents = state.events.filter((e) => e.type === "ALLOCATION_DELIVERED");
+      let itemsDelivered = 0;
+      const servedShelters = new Set<string>();
+      for (const e of deliveredEvents) {
+        const after = e.after as
+          | { qty?: number; shelterId?: string; shelterName?: string }
+          | undefined;
+        itemsDelivered += Number(after?.qty ?? 0) || 0;
+        servedShelters.add(String(after?.shelterId ?? after?.shelterName ?? e.entityId));
+      }
       const conflictsPrevented = state.events.filter((e) => e.type === "CONFLICT_PREVENTED").length;
       const reroutesHandled = state.events.filter((e) => e.type === "REROUTE_DECISION_DECIDED" || e.type === "REROUTE_EXECUTED").length;
       const holdsExpired = state.events.filter((e) => e.type === "HOLD_EXPIRED" || e.type === "OFFER_EXPIRED").length;
       return {
-        itemsDelivered: 128 + deliveredEvents * 10,
-        sheltersServed: 4,
-        conflictsPrevented: Math.max(7, conflictsPrevented),
-        reroutesHandled: Math.max(3, reroutesHandled),
-        holdsExpired: Math.max(2, holdsExpired),
-        summary: "Fewer wasted trips, faster cold-night coverage.",
+        itemsDelivered,
+        sheltersServed: servedShelters.size,
+        conflictsPrevented,
+        reroutesHandled,
+        holdsExpired,
       };
     }
     default: {

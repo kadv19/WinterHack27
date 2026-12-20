@@ -10,13 +10,16 @@ import { VolunteerHomePage } from "./pages/volunteer/VolunteerHomePage";
 import { LeadHomePage } from "./pages/lead/LeadHomePage";
 import { AdminHomePage } from "./pages/admin/AdminHomePage";
 import { AdminLedgerPage } from "./pages/admin/AdminLedgerPage";
+import { AdminImpactPage } from "./pages/admin/AdminImpactPage";
 import { ToastProvider } from "./components/ToastProvider";
+import { OfflineBanner } from "./components/OfflineBanner";
 
 export default function App() {
   return (
     <AuthProvider>
       <ToastProvider>
         <BrowserRouter>
+          <OfflineBanner />
           <Routes>
             <Route path="/login" element={<LoginPage />} />
             <Route path="/signup" element={<SignUpPage />} />
@@ -43,6 +46,7 @@ export default function App() {
             <Route element={<ProtectedRoute allow={["admin"]} />}>
               <Route element={<AppShell />}>
                 <Route path="/admin" element={<AdminHomePage />} />
+                <Route path="/admin/impact" element={<AdminImpactPage />} />
                 <Route path="/admin/ledger" element={<AdminLedgerPage />} />
               </Route>
             </Route>

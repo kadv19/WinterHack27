@@ -33,7 +33,7 @@ export function LoginPage() {
   }
 
   return (
-    <div className="min-h-screen bg-sand-50 px-4 py-8">
+    <main className="min-h-screen bg-sand-50 px-4 py-8">
       <div className="mx-auto flex min-h-[calc(100vh-4rem)] w-full max-w-md items-center">
         <div className="w-full">
           <div className="mb-8 text-center">
@@ -120,11 +120,11 @@ export function LoginPage() {
             </p>
           </div>
 
-          <p className="mt-4 text-center text-xs text-slate-500">
+          <p className="mt-4 text-center text-xs text-slate-600">
             Volunteer groups, shelters, and collection leads coordinate in one place.
           </p>
         </div>
       </div>
-    </div>
+    </main>
   );
 }

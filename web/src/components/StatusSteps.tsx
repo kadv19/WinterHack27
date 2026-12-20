@@ -25,16 +25,16 @@ export function StatusSteps({ status }: { status: AllocationStatus }) {
             <span
               className={`inline-flex h-9 w-9 items-center justify-center rounded-full text-sm font-bold ring-2 ${
                 done
-                  ? "bg-emerald-600 text-white ring-emerald-600"
+                  ? "bg-emerald-700 text-white ring-emerald-600"
                   : current
                     ? "bg-brand-700 text-white ring-brand-700"
-                    : "bg-white text-slate-500 ring-sand-200"
+                    : "bg-white text-slate-600 ring-sand-200"
               }`}
               aria-current={current ? "step" : undefined}
             >
               {done ? "✓" : index + 1}
             </span>
-            <span className={`mt-1 text-[11px] font-semibold ${done || current ? "text-brand-900" : "text-slate-500"}`}>
+            <span className={`mt-1 text-[11px] font-semibold ${done || current ? "text-brand-900" : "text-slate-600"}`}>
               {step.label}
             </span>
           </li>
