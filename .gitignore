@@ -2,6 +2,7 @@ node_modules/
 dist/
 .env
 .env.local
+.DS_Store
 *.tsbuildinfo
 amplify/cdk.out/
 amplify_outputs.json
