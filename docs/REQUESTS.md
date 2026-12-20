@@ -1,5 +1,23 @@
 # Requests to Person A (backend / CDK)
 
+## H4 — Deterministic rules parser (default) + Bedrock toggle
+
+- **Shared contract change:** `ParsedRequestSchema` now accepts an optional additive
+  `parser?: "rules" | "bedrock"` field, and `PARSER_MODES` / `PARSER_KINDS` are exported from
+  `/shared/contract.ts`. No existing response shape breaks; `parser` is optional for stored/replayed
+  responses.
+- **Default mode:** `PARSER_MODE=rules` uses the pure `parseRules` function in
+  `/ai/parse-request/rules.ts`; no Bedrock call and no model id required. `bedrock` uses Converse;
+  `auto` tries Bedrock and falls back to rules on any error or invalid output. `TIMEZONE` defaults
+  to `Asia/Kolkata` for relative deadlines.
+- **Stack changes:** `RouteHandlerParseRequest` receives `PARSER_MODE`, `TIMEZONE`, and optional
+  `BEDROCK_REGION` / `BEDROCK_MODEL_ID`; `BEDROCK_MODEL_ID` is required at synth only for
+  `bedrock`/`auto`. Voice Transcribe/S3 IAM is always granted; `bedrock:InvokeModel` is granted
+  only for `bedrock`/`auto`. Region mismatch and voice-bucket checks remain unchanged.
+- **Ledger:** `PARSE_REQUEST` Events include `parser` (`rules`, `bedrock`, or `none` when Bedrock
+  was selected but failed before producing a valid parse), and the idempotency record replays the
+  stored response including `parser`.
+
 ## B4 — Wire `POST /requests/parse` to the AI Lambda and provision voice-note infra
 
 The AI handler lives in `/ai/parse-request/` (Person B owns `/ai`, `/web`). Please wire it into the `BlanketRunCore` stack. Do **not** route it to the existing stub `backend/handlers/parseRequest.ts`.

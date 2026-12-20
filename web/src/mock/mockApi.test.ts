@@ -13,6 +13,7 @@ describe("mock mode quick request + forecast", () => {
       mock: { latencyMs: 0 },
     });
     const parsed = ParsedRequestSchema.parse(raw);
+    expect(parsed.parser).toBe("rules");
     expect(parsed.status).toBe("ok");
     expect(parsed.parsed.items[0]).toMatchObject({
       itemType: "blanket",

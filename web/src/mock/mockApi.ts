@@ -982,6 +982,7 @@ export async function mockRequest<N extends RouteName>(
         parsed: { items, confidence },
         assumptions,
         locale: body.locale ?? "en-IN",
+        parser: "rules",
       };
     }
     case "generateOffer": {

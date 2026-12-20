@@ -44,8 +44,10 @@ Environment variables (see `/.env.example`):
 | `HOLD_SECONDS` | Offer hold duration passed to Lambdas / OfferHold input | `120` |
 | `SEED_CENTER_LAT`, `SEED_CENTER_LNG` | Fixture center in decimal degrees | none (required by seed) |
 | `DYNAMODB_ENDPOINT` | Optional endpoint override (DynamoDB Local) for seeding | none |
+| `PARSER_MODE` | Quick-request parser: `rules` (deterministic, no Bedrock), `bedrock`, or `auto` | `rules` |
+| `TIMEZONE` | IANA timezone used by the rules parser for relative deadlines | `Asia/Kolkata` |
 | `BEDROCK_REGION` | Region for the Bedrock Runtime client | `AWS_REGION` |
-| `BEDROCK_MODEL_ID` | Foundation model or inference-profile id for Converse | none (required by synth) |
+| `BEDROCK_MODEL_ID` | Foundation model or inference-profile id for Converse | none (required only for `bedrock`/`auto`) |
 | `TRANSCRIBE_REGION` | Region for Transcribe + S3 voice-note clients | `AWS_REGION` |
 | `TRANSCRIBE_VOICE_BUCKET` | Private voice-note bucket name | created by the stack |
 
@@ -96,15 +98,20 @@ custom section:
 
 ```bash
 export AWS_REGION=us-east-1
-export BEDROCK_MODEL_ID=amazon.nova-lite-v1:0
+export PARSER_MODE=rules
 npm run synth          # tsx amplify/synth.ts
+
+# Optional: enable Bedrock (model id is required only for bedrock/auto)
+export PARSER_MODE=auto
+export BEDROCK_MODEL_ID=amazon.nova-lite-v1:0
+npm run synth
 ```
 
 This synthesizes the same CDK app into `amplify/cdk.out/` using an Amplify pipeline stage and
-does not call AWS. It is how the stack was verified without credentials. `BEDROCK_MODEL_ID` is
-required so the model is never hardcoded; `BEDROCK_REGION` falls back to `AWS_REGION`. CDK prints
-a warning that `nodejs20.x` is deprecated; the runtime is pinned to Node 20 as required by the
-spec.
+does not call AWS. It is how the stack was verified without credentials. `PARSER_MODE` defaults
+to `rules`, so `BEDROCK_MODEL_ID` is not required unless the mode is `bedrock` or `auto`.
+`BEDROCK_REGION` falls back to `AWS_REGION`. CDK prints a warning that `nodejs20.x` is deprecated;
+the runtime is pinned to Node 20 as required by the spec.
 
 ## Seed fixtures
 
@@ -246,15 +253,17 @@ Workflow and stream stubs log and return `{"error":"not implemented"}`.
   `{"eventName":["MODIFY"]}`.
 - **Lambda env vars**: `TABLE_*` (one per table), `HOLD_SECONDS`, and state machine ARNs
   (`OFFER_HOLD_STATE_MACHINE_ARN`, `REROUTE_STATE_MACHINE_ARN`) on the Lambdas that need them.
-  `RouteHandlerParseRequest` also receives `BEDROCK_REGION`, `BEDROCK_MODEL_ID`,
-  `TRANSCRIBE_REGION`, and `TRANSCRIBE_VOICE_BUCKET`. Workflow Lambdas are created before the
+  `RouteHandlerParseRequest` also receives `PARSER_MODE`, `TIMEZONE`, `TRANSCRIBE_REGION`,
+  `TRANSCRIBE_VOICE_BUCKET`, and (when configured or enabled) `BEDROCK_REGION` and
+  `BEDROCK_MODEL_ID`. Workflow Lambdas are created before the
   state machines and do not receive state machine ARNs (avoids CloudFormation cycles);
   `needsChanged` receives `REROUTE_STATE_MACHINE_ARN`.
 - **CfnOutputs** (in the `BlanketRunCore` nested stack): `ApiUrlOutput`, `VoiceBucketNameOutput`,
   `UserPoolIdOutput`, `UserPoolClientIdOutput`, and one `*TableNameOutput` per table.
 - **IAM**: route Lambdas receive only the tables listed in `routeGrants`. `RouteHandlerParseRequest`
-  has read/write on Events and Idempotency only, plus `bedrock:InvokeModel` on the configured
-  model/profile, Transcribe job actions, and S3 read/write on the voice/transcript prefixes.
+  has read/write on Events and Idempotency only, plus Transcribe job actions, S3 read/write on the
+  voice/transcript prefixes, and — only when `PARSER_MODE` is `bedrock` or `auto` —
+  `bedrock:InvokeModel` on the configured model/profile.
   `NeedsChangedFunction` only has the stream-read permissions added by its event source mapping;
   the state machine roles can invoke only their own workflow Lambdas.
 
@@ -264,6 +273,7 @@ Workflow and stream stubs log and return `{"error":"not implemented"}`.
 npm run typecheck      # shared, amplify, backend, scripts, tests, ai
 npm run test:shared    # S1 contract/fixture tests
 npm run test:backend   # backend domain tests (DynamoDB Local via Docker)
-npm run test:ai        # Bedrock/Transcribe parser unit tests (mocked)
-BEDROCK_MODEL_ID=amazon.nova-lite-v1:0 npm run synth  # local CDK synth
+npm run test:ai        # Rules/Bedrock/Transcribe parser unit tests (mocked)
+PARSER_MODE=rules npm run synth  # local CDK synth without Bedrock model
+PARSER_MODE=auto BEDROCK_MODEL_ID=amazon.nova-lite-v1:0 npm run synth
 ```

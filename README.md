@@ -17,7 +17,7 @@ npm install
 npm run dev          # npx ampx sandbox (deploy backend + generate amplify_outputs.json)
 npm run seed         # seed shared fixtures into the deployed tables (idempotent upserts)
 npm run seed:reset   # clear all tables and reload the clean demo scenario
-npm run synth        # local CDK synth without AWS credentials -> amplify/cdk.out (needs BEDROCK_MODEL_ID)
+npm run synth        # local CDK synth without AWS credentials -> amplify/cdk.out (needs BEDROCK_MODEL_ID only for bedrock/auto)
 npm run typecheck    # tsc for shared, amplify, backend, scripts, tests, ai
 npm run test:shared  # shared contract/fixture tests
 npm run test:backend # backend domain tests (DynamoDB Local via Docker)
@@ -29,10 +29,13 @@ npm run reroute:e2e  # local mid-route reroute demo with before/after tables
 ```
 
 AI quick-request variables (see `.env.example` and `docs/REQUESTS.md`):
-`BEDROCK_REGION`, `BEDROCK_MODEL_ID`, `TRANSCRIBE_REGION`, `TRANSCRIBE_VOICE_BUCKET`.
-The AI Lambda lives in `/ai/parse-request/` and is wired into `BlanketRunCore` for
-`POST /requests/parse`; `BEDROCK_MODEL_ID` is required at synth/deploy time. Example outputs for
-English, Hinglish and vague requests: `npx tsx ai/parse-request/examples.ts`.
+`PARSER_MODE` (`rules` default, `bedrock`, or `auto`), `TIMEZONE`, `BEDROCK_REGION`,
+`BEDROCK_MODEL_ID`, `TRANSCRIBE_REGION`, `TRANSCRIBE_VOICE_BUCKET`. The default `rules` mode is
+deterministic, needs no Bedrock access, and returns `parser: "rules"`; `auto` tries Bedrock and
+falls back to rules on any error. The AI Lambda lives in `/ai/parse-request/` and is wired into
+`BlanketRunCore` for `POST /requests/parse`; `BEDROCK_MODEL_ID` is required at synth/deploy time
+only when `PARSER_MODE` is `bedrock` or `auto`. Example outputs for English, Hinglish and vague
+requests: `npx tsx ai/parse-request/examples.ts`.
 
 Configuration is via environment variables; copy `.env.example` to `.env` and adjust. See
 `/amplify/README.md` for prerequisites, sandbox deploy, seeding, and creating test users in each

@@ -10,7 +10,7 @@ import { api, ApiHttpError, ConflictError } from "../api";
 import { useToast } from "./ToastProvider";
 import { Card } from "./Card";
 import { Spinner } from "./Spinner";
-import { getStoredLocale, setStoredLocale } from "../i18n";
+import { getStoredLocale, setStoredLocale, t } from "../i18n";
 import { itemTypeLabel, sizeLabel } from "../lib/bundles";
 import {
   ITEM_TYPE_OPTIONS,
@@ -422,15 +422,27 @@ export function QuickRequestCard({
                   Nothing is saved yet. Edit any chip, then tap “Looks right” to post needs.
                 </p>
               </div>
-              <span
-                className={`inline-flex items-center rounded-full px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide ring-1 ring-inset ${
-                  needsConfirmation
-                    ? "bg-amber-50 text-amber-900 ring-amber-300"
-                    : "bg-emerald-50 text-emerald-800 ring-emerald-200"
-                }`}
-              >
-                {needsConfirmation ? "Needs confirmation" : "Looks clear"} · {Math.round(result.parsed.confidence * 100)}%
-              </span>
+              <div className="flex flex-wrap items-center gap-2">
+                <span
+                  className="inline-flex items-center rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide text-slate-700 ring-1 ring-inset ring-slate-200"
+                  title={t(
+                    locale,
+                    result.parser === "bedrock" ? "aiAssistedHelp" : "assistedParsingHelp",
+                  )}
+                  data-parser={result.parser ?? "unknown"}
+                >
+                  {t(locale, result.parser === "bedrock" ? "aiAssisted" : "assistedParsing")}
+                </span>
+                <span
+                  className={`inline-flex items-center rounded-full px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide ring-1 ring-inset ${
+                    needsConfirmation
+                      ? "bg-amber-50 text-amber-900 ring-amber-300"
+                      : "bg-emerald-50 text-emerald-800 ring-emerald-200"
+                  }`}
+                >
+                  {needsConfirmation ? "Needs confirmation" : "Looks clear"} · {Math.round(result.parsed.confidence * 100)}%
+                </span>
+              </div>
             </div>
 
             {needsConfirmation && (
