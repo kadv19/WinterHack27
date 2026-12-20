@@ -6,9 +6,11 @@ import { configureAmplify } from "./auth/amplify";
 import { setAuthTokenProvider } from "./api";
 import { fetchAuthSession } from "aws-amplify/auth";
 import { isMockMode } from "./auth/amplify";
+import { applyDemoModeClass } from "./lib/demo";
 
 // Configure Amplify early (no-op safe if outputs/env missing).
 void configureAmplify();
+applyDemoModeClass();
 
 // Provide ID token for real API calls. In mock mode api.ts bypasses network.
 setAuthTokenProvider(() => {

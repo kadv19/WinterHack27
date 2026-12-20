@@ -316,7 +316,7 @@ export function QuickRequestCard({
     >
       <div className="space-y-4">
         <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Request language">
-          <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">Language</span>
+          <span className="text-xs font-semibold uppercase tracking-wide text-slate-600">Language</span>
           {(["en-IN", "hi-IN"] as const).map((value) => (
             <button
               key={value}
@@ -401,7 +401,7 @@ export function QuickRequestCard({
           )}
         </div>
 
-        <p className="text-xs text-slate-500">
+        <p className="text-xs text-slate-600">
           Hold the mic button while you speak. If the mic or voice note fails, just type above — everything is editable.
         </p>
 
@@ -594,7 +594,7 @@ export function QuickRequestCard({
                 Edit request text
               </button>
             </div>
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-slate-600">
               This saves each item with PUT /needs for your shelter. It never changes stock or allocations.
             </p>
           </div>

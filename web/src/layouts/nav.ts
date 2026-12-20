@@ -26,6 +26,7 @@ export function navForRole(role: Role): NavItem[] {
     case "admin":
       return [
         { to: "/admin", label: "Home", icon: "home" },
+        { to: "/admin/impact", label: "Impact", icon: "stats" },
         { to: "/admin/ledger", label: "Ledger", icon: "list" },
       ];
   }

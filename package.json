@@ -5,6 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "npx ampx sandbox",
+    "build": "npm --prefix web run build",
+    "test:web": "npm --prefix web test",
     "synth": "tsx amplify/synth.ts",
     "seed": "tsx scripts/seed.ts",
     "seed:reset": "tsx scripts/seed.ts --reset",

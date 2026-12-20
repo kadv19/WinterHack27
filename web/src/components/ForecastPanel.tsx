@@ -31,7 +31,7 @@ function ForecastRow({ item }: { item: ForecastItem }) {
           </p>
           <p className="mt-1 text-sm text-slate-700">
             Predicted need: <span className="font-bold text-brand-900">{item.predictedQty}</span>{" "}
-            <span className="text-xs uppercase tracking-wide text-slate-500">· {item.confidence} confidence</span>
+            <span className="text-xs uppercase tracking-wide text-slate-600">· {item.confidence} confidence</span>
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -54,7 +54,7 @@ function ForecastRow({ item }: { item: ForecastItem }) {
       {showSuggestion && (
         <div className="mt-2 rounded-lg border border-brand-200 bg-white px-3 py-2 text-sm text-brand-900" role="status">
           {suggestion ? suggestion.text : "No pre-position suggestion for this item."}
-          <p className="mt-1 text-xs text-slate-500">Suggestion only — nothing is moved automatically.</p>
+          <p className="mt-1 text-xs text-slate-600">Suggestion only — nothing is moved automatically.</p>
         </div>
       )}
     </li>

@@ -22,6 +22,8 @@ npm run typecheck    # tsc for shared, amplify, backend, scripts, tests, ai
 npm run test:shared  # shared contract/fixture tests
 npm run test:backend # backend domain tests (DynamoDB Local via Docker)
 npm run test:ai      # AI parse-request unit tests (mocked Bedrock/Transcribe)
+npm run test:web     # web vitest suite (mock flow, impact summary, quick request)
+npm run build        # production build of /web (PWA service worker + manifest)
 npm run race         # A2 stock race test (RACE_TARGET=local|aws)
 npm run reroute:e2e  # local mid-route reroute demo with before/after tables
 ```
@@ -39,3 +41,36 @@ Cognito group.
 `npm run race` defaults to DynamoDB Local via Docker. Set `RACE_TARGET=aws` (with
 `amplify_outputs.json` or `TABLE_*` variables) to run against a deployed sandbox; use
 `RACE_HOLD_SECONDS` to shorten the hold-expiry scenario.
+
+## Web app, demo mode, and the 3-minute demo
+
+```bash
+cd web
+npm install
+cp .env.example .env   # VITE_USE_MOCK=true, VITE_DEMO=false by default
+npm run dev            # or: npm run build && npm run preview
+npm test               # vitest (mock flow, impact summary, quick request)
+```
+
+- **`VITE_DEMO=true`** switches on presentation mode: larger type, debug controls hidden
+  (mock 409 toggles, demo controls card, ledger raw JSON, reroute mock panel), and a floating
+  **Demo driver** presenter panel whose buttons call the same API routes as the UI
+  (`generateOffer`, `acceptOffer`, `pickupAllocation`, `deliverAllocation`, `updateNeed`,
+  `submitDecision`). It never pre-fills fake data. See `web/.env.example`.
+- **Admin Impact page**: `/admin/impact` shows four count-up counters (items delivered,
+  shelters served, double-claims prevented, reroutes handled) with a plain-language summary,
+  loading/empty/error states, and 15-second refresh. It uses `GET /stats/impact`; in mock mode
+  the mock backend derives counters from the ledger, while live mode needs the backend handler
+  (tracked in `docs/REQUESTS.md`).
+- **Two-device split-screen demo**: phone (volunteer) + desktop admin. In mock mode the mock
+  store is shared across tabs via `localStorage` so both windows stay in sync; in live mode use
+  two real devices with Cognito accounts. Exact 3-minute steps and timings are in
+  [`docs/demo-script.md`](docs/demo-script.md).
+- **States & PWA**: every screen has loading/empty/error states, an offline banner is global,
+  and the PWA ships a manifest, service worker (`autoUpdate`), favicon, icons, and an install
+  prompt (`beforeinstallprompt`).
+- **Lighthouse** (mobile volunteer screen, mock mode, `vite preview`): Performance 95,
+  Accessibility 100. See `web/README.md` for details.
+
+New web env vars (`VITE_DEMO`, `VITE_USE_MOCK`, `VITE_API_URL`, `VITE_MAP_STYLE_URL`, etc.) are
+documented in `web/.env.example`, root `.env.example`, and `web/README.md`.

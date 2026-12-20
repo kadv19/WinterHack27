@@ -18,6 +18,7 @@ import { getShelterForSession } from "../../lib/locations";
 import { firstNameFromVolunteerId } from "../../lib/names";
 import { formatDeadline } from "../../lib/time";
 import { getMockShelterDeliveries } from "../../mock/mockApi";
+import { isDemoMode } from "../../lib/demo";
 
 function needKey(need: Need): string {
   return `${need.shelterId}#${need.itemKey}`;
@@ -43,6 +44,7 @@ function allocationItemLabel(allocation: Allocation): string {
 export function ShelterHomePage() {
   const { push, notifyError } = useToast();
   const { isMock } = useAuth();
+  const showDebug = isMock && !isDemoMode();
   const shelter = useMemo(() => getShelterForSession(), []);
   const [drafts, setDrafts] = useState<Record<string, number>>({});
   const [busyKey, setBusyKey] = useState<string | null>(null);
@@ -146,7 +148,7 @@ export function ShelterHomePage() {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          {isMock && (
+          {showDebug && (
             <label className="flex min-h-[44px] items-center gap-2 rounded-xl border border-sand-200 bg-white px-3 text-xs text-slate-700">
               <input
                 type="checkbox"

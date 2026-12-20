@@ -30,7 +30,7 @@ export function ToastViewport({
             </div>
             <button
               onClick={() => onDismiss(t.id)}
-              className="inline-flex h-8 w-8 items-center justify-center rounded-md hover:bg-black/5"
+              className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-lg hover:bg-black/5"
               aria-label="Dismiss"
             >
               ×

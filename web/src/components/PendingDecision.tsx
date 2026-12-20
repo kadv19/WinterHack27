@@ -32,7 +32,8 @@ import {
   type RerouteHistoryEntry,
 } from "../lib/rerouteHistory";
 import { expireMockDecision } from "../mock/mockApi";
-import { MapView, type MapMarker, type MapRoute } from "./MapView";
+import { isDemoMode } from "../lib/demo";
+import { LazyMapView as MapView, type MapMarker, type MapRoute } from "./LazyMapView";
 
 const DECISION_WINDOW_MS = 90_000;
 
@@ -540,7 +541,7 @@ export function PendingDecision({
 
   return (
     <div
-      className="fixed inset-0 z-50 overflow-y-auto bg-[#f7f4ef]"
+      className="fixed inset-0 z-[70] overflow-y-auto bg-[#f7f4ef]"
       role="dialog"
       aria-modal="true"
       aria-labelledby="reroute-headline"
@@ -658,7 +659,7 @@ export function PendingDecision({
           <section className="reroute-pop rounded-3xl border-2 border-emerald-200 bg-white p-4 sm:p-5">
             <div className="flex flex-col items-center text-center">
               <div
-                className="reroute-pop inline-flex h-16 w-16 items-center justify-center rounded-full bg-emerald-600 text-3xl font-bold text-white"
+                className="reroute-pop inline-flex h-16 w-16 items-center justify-center rounded-full bg-emerald-700 text-3xl font-bold text-white"
                 aria-hidden="true"
               >
                 ✓
@@ -688,7 +689,7 @@ export function PendingDecision({
             </div>
             {confirmationMarkers.length > 0 && (
               <div className="mt-4">
-                <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-600">
                   {t(locale, "updatedRoute")}
                 </p>
                 <MapView
@@ -807,7 +808,7 @@ export function PendingDecision({
                         )}
                       </span>
                       {isRecommended && (
-                        <span className="shrink-0 rounded-full bg-emerald-600 px-2.5 py-1 text-[11px] font-bold uppercase tracking-wide text-white">
+                        <span className="shrink-0 rounded-full bg-emerald-700 px-2.5 py-1 text-[11px] font-bold uppercase tracking-wide text-white">
                           {t(locale, "recommended")}
                         </span>
                       )}
@@ -904,9 +905,9 @@ export function PendingDecision({
           </>
         )}
 
-        {isMock && (
+        {isMock && !isDemoMode() && (
           <div className="mt-auto rounded-2xl border border-dashed border-sand-200 bg-white p-3">
-            <p className="text-xs font-bold uppercase tracking-wide text-slate-500">
+            <p className="text-xs font-bold uppercase tracking-wide text-slate-600">
               {t(locale, "mockControlsTitle")}
             </p>
             <div className="mt-2 flex flex-wrap items-center gap-2">

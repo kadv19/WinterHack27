@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Card } from "../../components/Card";
-import { MapView, type MapMarker, type MapRoute } from "../../components/MapView";
+import { LazyMapView as MapView, type MapMarker, type MapRoute } from "../../components/LazyMapView";
 import { Spinner } from "../../components/Spinner";
 import { ErrorState } from "../../components/ErrorState";
 import { EmptyState } from "../../components/EmptyState";
@@ -33,6 +33,7 @@ import {
 import { getImpact, recordDelivery, type ImpactSummary } from "../../lib/impact";
 import { injectMockReroute } from "../../mock/mockApi";
 import { getStoredLocale, t } from "../../i18n";
+import { isDemoMode } from "../../lib/demo";
 import {
   getRerouteHistory,
   historyStripText,
@@ -119,7 +120,7 @@ function RouteSummary({
       {distanceLabel && etaLabel && (
         <p className="text-sm font-semibold text-brand-800" title="Approximate travel estimate from known pickup and shelter coordinates.">
           ≈ {distanceLabel} · ≈ {etaLabel}
-          <span className="ml-1 text-xs font-normal text-slate-500">(approx.)</span>
+          <span className="ml-1 text-xs font-normal text-slate-600">(approx.)</span>
         </p>
       )}
     </div>
@@ -129,6 +130,8 @@ function RouteSummary({
 export function VolunteerHomePage() {
   const { push, notifyError } = useToast();
   const { isMock } = useAuth();
+  const demo = isDemoMode();
+  const showDebug = isMock && !demo;
   const points = useMemo(() => getPoints(), []);
   const [busy, setBusy] = useState<string | null>(null);
   const [simulateConflict, setSimulateConflict] = useState(false);
@@ -378,7 +381,7 @@ export function VolunteerHomePage() {
           <h1 className="page-title">Volunteer dashboard</h1>
           <p className="muted mt-1">Find a pickup, carry it, and finish the run. We'll reroute you if a shelter's need changes.</p>
         </div>
-        {isMock && (
+        {showDebug && (
           <label className="flex min-h-[44px] items-center gap-2 rounded-xl border border-sand-200 bg-white px-3 text-sm text-slate-700">
             <input
               type="checkbox"
@@ -509,7 +512,7 @@ export function VolunteerHomePage() {
                 {busy === "deliver" ? "Saving..." : "Mark delivered"}
               </button>
             </div>
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-slate-600">
               Tap buttons work at every step. If a shelter reduces its need while you are on the way, a reroute decision will appear above.
             </p>
           </div>
@@ -560,7 +563,7 @@ export function VolunteerHomePage() {
       ) : showDone && done ? (
         <Card title="Thank you" subtitle="This run is complete." className="border-emerald-200 bg-emerald-50/40">
           <div className="space-y-4 text-center">
-            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-emerald-600 text-2xl text-white" aria-hidden="true">
+            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-emerald-700 text-2xl text-white" aria-hidden="true">
               ✓
             </div>
             <div>
@@ -572,11 +575,11 @@ export function VolunteerHomePage() {
             <div className="grid grid-cols-2 gap-3">
               <div className="rounded-xl border border-emerald-200 bg-white px-3 py-3">
                 <p className="text-2xl font-bold text-brand-900">{done.impact.itemsDelivered}</p>
-                <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Items delivered today</p>
+                <p className="text-xs font-semibold uppercase tracking-wide text-slate-600">Items delivered today</p>
               </div>
               <div className="rounded-xl border border-emerald-200 bg-white px-3 py-3">
                 <p className="text-2xl font-bold text-brand-900">{done.impact.shelterIds.length}</p>
-                <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Shelters helped today</p>
+                <p className="text-xs font-semibold uppercase tracking-wide text-slate-600">Shelters helped today</p>
               </div>
             </div>
             <p className="text-sm text-slate-700">
@@ -612,14 +615,14 @@ export function VolunteerHomePage() {
             >
               {busy === "find" ? "Finding your best pickup..." : "Find me a pickup"}
             </button>
-            <p className="text-center text-xs text-slate-500">
+            <p className="text-center text-xs text-slate-600">
               We use your location to find a nearby pickup. You can choose a manual location if location access is off.
             </p>
           </div>
         </Card>
       )}
 
-      {isMock && (
+      {showDebug && (
         <Card title="Demo controls" subtitle="Mock mode only — for testing the 409 and expiry states.">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="text-sm text-slate-700">

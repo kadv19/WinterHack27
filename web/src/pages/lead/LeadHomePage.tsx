@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Card } from "../../components/Card";
-import { MapView, type MapMarker } from "../../components/MapView";
+import { LazyMapView as MapView, type MapMarker } from "../../components/LazyMapView";
 import { Spinner } from "../../components/Spinner";
 import { ErrorState } from "../../components/ErrorState";
 import { EmptyState } from "../../components/EmptyState";
@@ -23,6 +23,7 @@ import {
   sizeLabel,
 } from "../../lib/bundles";
 import { formatDateTime } from "../../lib/time";
+import { isDemoMode } from "../../lib/demo";
 
 function getFixtures() {
   return buildFixtures({
@@ -216,15 +217,17 @@ export function LeadHomePage() {
             {point.name} · log incoming bundles and confirm counts. Updates every 3s.
           </p>
         </div>
-        <label className="flex min-h-[44px] items-center gap-2 rounded-xl border border-sand-200 bg-white px-3 text-xs text-slate-600">
-          <input
-            type="checkbox"
-            checked={simulateConflict}
-            onChange={(e) => setSimulateConflict(e.target.checked)}
-            aria-label="Simulate 409 conflict on confirm"
-          />
-          Simulate 409
-        </label>
+        {!isDemoMode() && (
+          <label className="flex min-h-[44px] items-center gap-2 rounded-xl border border-sand-200 bg-white px-3 text-xs text-slate-600">
+            <input
+              type="checkbox"
+              checked={simulateConflict}
+              onChange={(e) => setSimulateConflict(e.target.checked)}
+              aria-label="Simulate 409 conflict on confirm"
+            />
+            Simulate 409
+          </label>
+        )}
       </div>
 
       {staleBundles.length > 0 && (
@@ -289,10 +292,10 @@ export function LeadHomePage() {
               {grouped.map((group) => (
                 <section key={group.status} aria-label={`${group.status} bundles`}>
                   <div className="mb-2 flex items-center justify-between gap-2">
-                    <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                    <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-600">
                       {group.status.replace(/_/g, " ")}
                     </h3>
-                    <span className="text-xs text-slate-500">{group.items.length}</span>
+                    <span className="text-xs text-slate-600">{group.items.length}</span>
                   </div>
                   <div className="space-y-2">
                     {group.items.map((b) => (
@@ -310,7 +313,7 @@ export function LeadHomePage() {
                             </span>
                             <div className="min-w-0">
                               <p className="font-semibold text-brand-900">
-                                {itemTypeLabel(b.itemType)} <span className="text-slate-500">·</span> {sizeLabel(b.size)}
+                                {itemTypeLabel(b.itemType)} <span className="text-slate-600">·</span> {sizeLabel(b.size)}
                               </p>
                               <p className="text-sm text-slate-600">Quantity: <span className="font-semibold text-brand-900">{b.qty}</span></p>
                             </div>
@@ -349,7 +352,7 @@ export function LeadHomePage() {
               <li className="flex gap-2"><span className="mt-0.5 text-red-500">●</span><span>Red/stale means volunteers may be sent on bad info. Re-count it.</span></li>
             </ul>
             {bundlesQ.data && (
-              <p className="mt-4 text-xs text-slate-500">
+              <p className="mt-4 text-xs text-slate-600">
                 Last updated {formatDateTime(Date.now())}. {bundles.length} bundle{bundles.length === 1 ? "" : "s"} shown.
               </p>
             )}
@@ -425,7 +428,7 @@ export function LeadHomePage() {
             <div className="rounded-xl border border-sand-200 bg-sand-50 px-4 py-3">
               <p className="text-sm text-slate-600">Expected quantity</p>
               <p className="mt-1 text-2xl font-bold text-brand-900">{confirming.qty}</p>
-              <p className="mt-1 text-xs text-slate-500">Last confirmed {formatDateTime(confirming.lastConfirmedAt)}</p>
+              <p className="mt-1 text-xs text-slate-600">Last confirmed {formatDateTime(confirming.lastConfirmedAt)}</p>
             </div>
 
             <QtyStepper

@@ -67,3 +67,27 @@ Create a private bucket (e.g. `BlanketRunVoiceBucket`) and pass its name as `TRA
 - `Content-Type`/`Authorization`/`Idempotency-Key` are already allowed by the HTTP API CORS config.
 - Handler imports shared HTTP helpers from `/backend/lib/http.ts` and `/backend/lib/roles.ts` (read-only; not modified). Please keep those exports stable.
 - Unit tests live in `/ai/parse-request/**/*.test.ts` and run with `npm run test:ai`.
+
+## B5 — Implement `GET /stats/impact` for the admin Impact page
+
+The web `/admin/impact` page (and the stat cards on `/admin`) call `api.getImpactStats()` → `GET /stats/impact` (`ImpactStatsSchema` in `/shared/contract.ts`, role `admin`).
+`backend/handlers/getImpactStats.ts` currently returns `notImplemented()`, so in live mode the page shows its error state with a Retry button (it does not show fake numbers). In mock mode the page is fully populated.
+
+Please derive the counters from the append-only Events table (ledger):
+- `itemsDelivered`: sum of delivered quantities from `ALLOCATION_DELIVERED` events (`after.qty` or the allocation's `qty`).
+- `sheltersServed`: distinct shelters that received at least one `ALLOCATION_DELIVERED`.
+- `conflictsPrevented`: count of `CONFLICT_PREVENTED` events (write one whenever a conditional transaction fails with `ConditionalCheckFailed` / returns 409, including offer/need/bundle conflicts).
+- `reroutesHandled`: count of completed reroute outcomes (`REROUTE_DECISION_DECIDED` + `REROUTE_EXECUTED` + `REROUTE_DECISION_TIMED_OUT`, deduplicated per decision id if both decided and executed are emitted).
+- `holdsExpired`: count of `HOLD_EXPIRED` + `OFFER_EXPIRED` events.
+- Optional `summary`: a short plain-language sentence; if omitted the UI composes one from the counters.
+
+No request-body or idempotency key is needed (GET). Errors: `401/403` only.
+
+## B6 — Implement `POST /reroute/{allocationId}/decision` (and Needs stream trigger) for live reroutes
+
+`backend/handlers/submitDecision.ts` currently returns `notImplemented()`, so the volunteer reroute decision card can submit choices in mock mode only.
+The web card sends `RerouteDecisionRequestSchema`: `{ decisionId, option: "A" | "B" | "C", shelterId?, qty? }` (option C requires `shelterId` and `qty <= surplusQty`) with an `Idempotency-Key` header. It expects `DecisionSchema` back, and on a timeout/duplicate returns HTTP 409 with `ConflictError` fresh/suggestion so the card can auto-apply the recommended option and continue.
+
+Also needed for the end-to-end live demo: the DynamoDB Stream on Needs must detect `qtyNeeded < qtyAllocated`, release/re-offer HELD/CLAIMED allocations quietly, and for IN_TRANSIT allocations write a `Decisions` item (task token, 90s waitForTaskToken) and send the task to Step Functions (`createDecision`/`computeOptions`/`executeDecision`/`executeDefault` are still stubs). `GET /forecast` is also a stub (`backend/handlers/getForecast.ts`); the Forecast panel already handles its error/empty state.
+
+No changes were made to `/backend`, `/amplify`, `/shared`, `/scripts`, or `/tests`.
