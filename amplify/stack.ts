@@ -20,6 +20,7 @@ import {
   API_ROUTES,
   IDEMPOTENCY_HEADER,
   type HttpMethod,
+  type ParserMode,
   type RouteName,
 } from "../shared/contract";
 import {
@@ -34,6 +35,7 @@ const AI_HANDLERS_DIR = path.join(REPO_ROOT, "ai", "parse-request");
 const LOCK_FILE = path.join(REPO_ROOT, "package-lock.json");
 
 const DEFAULT_WEB_ORIGIN = "http://localhost:5173";
+const DEFAULT_TIMEZONE = "Asia/Kolkata";
 const PARSE_REQUEST_TIMEOUT_SECONDS = 29;
 const PARSE_REQUEST_MEMORY_MB = 512;
 const INFERENCE_PROFILE_PREFIX =
@@ -164,6 +166,24 @@ function readRequiredEnv(name: string): string {
   return value;
 }
 
+function resolveParserMode(): ParserMode {
+  const raw = process.env.PARSER_MODE?.trim() || "rules";
+  if (raw === "rules" || raw === "bedrock" || raw === "auto") return raw;
+  throw new Error(
+    `PARSER_MODE must be one of rules, bedrock, auto (got ${JSON.stringify(raw)}).`,
+  );
+}
+
+function resolveTimeZone(): string {
+  const timeZone = process.env.TIMEZONE?.trim() || DEFAULT_TIMEZONE;
+  try {
+    new Intl.DateTimeFormat("en-US", { timeZone }).format(0);
+  } catch {
+    throw new Error(`TIMEZONE is not a valid IANA time zone: ${JSON.stringify(timeZone)}.`);
+  }
+  return timeZone;
+}
+
 function resolveRouteEntry(routeName: RouteName): string {
   return routeName === "parseRequest"
     ? path.join(AI_HANDLERS_DIR, "handler.ts")
@@ -201,9 +221,29 @@ function stripInferenceProfilePrefix(modelId: string): string {
   return modelId.replace(INFERENCE_PROFILE_PREFIX, "");
 }
 
-function grantParseRequestAiAccess(
+function grantParseRequestVoiceAccess(
   fn: lambda.IFunction,
   bucket: s3.IBucket,
+): void {
+  fn.addToRolePolicy(
+    new iam.PolicyStatement({
+      actions: ["transcribe:StartTranscriptionJob", "transcribe:GetTranscriptionJob"],
+      resources: ["*"],
+    }),
+  );
+  fn.addToRolePolicy(
+    new iam.PolicyStatement({
+      actions: ["s3:PutObject", "s3:GetObject", "s3:DeleteObject"],
+      resources: [
+        bucket.arnForObjects("voice/*"),
+        bucket.arnForObjects("transcripts/*"),
+      ],
+    }),
+  );
+}
+
+function grantParseRequestBedrockAccess(
+  fn: lambda.IFunction,
   config: {
     readonly region: string;
     readonly modelId: string;
@@ -236,21 +276,6 @@ function grantParseRequestAiAccess(
       resources: modelResources,
     }),
   );
-  fn.addToRolePolicy(
-    new iam.PolicyStatement({
-      actions: ["transcribe:StartTranscriptionJob", "transcribe:GetTranscriptionJob"],
-      resources: ["*"],
-    }),
-  );
-  fn.addToRolePolicy(
-    new iam.PolicyStatement({
-      actions: ["s3:PutObject", "s3:GetObject", "s3:DeleteObject"],
-      resources: [
-        bucket.arnForObjects("voice/*"),
-        bucket.arnForObjects("transcripts/*"),
-      ],
-    }),
-  );
 }
 
 export function createBlanketRunCore(
@@ -259,6 +284,9 @@ export function createBlanketRunCore(
 ): BlanketRunCoreResources {
   const holdSeconds = resolveHoldSeconds(props.holdSeconds);
   const origins = resolveOrigins(props.webOrigin ?? process.env.WEB_ORIGIN);
+  const parserMode = resolveParserMode();
+  const timeZone = resolveTimeZone();
+  const bedrockRequired = parserMode !== "rules";
 
   // Tables
   const locationsTable = createTable(scope, "LocationsTable", "id", undefined);
@@ -353,12 +381,14 @@ export function createBlanketRunCore(
 
   const bedrockRegion =
     process.env.BEDROCK_REGION?.trim() || process.env.AWS_REGION?.trim();
-  if (bedrockRegion === undefined || bedrockRegion.length === 0) {
+  if (bedrockRequired && (bedrockRegion === undefined || bedrockRegion.length === 0)) {
     throw new Error(
-      "BEDROCK_REGION or AWS_REGION is required to synthesize BlanketRunCore (see .env.example).",
+      "BEDROCK_REGION or AWS_REGION is required when PARSER_MODE is bedrock or auto (see .env.example).",
     );
   }
-  const bedrockModelId = readRequiredEnv("BEDROCK_MODEL_ID");
+  const bedrockModelId = bedrockRequired
+    ? readRequiredEnv("BEDROCK_MODEL_ID")
+    : process.env.BEDROCK_MODEL_ID?.trim() || undefined;
   const transcribeRegion =
     process.env.TRANSCRIBE_REGION?.trim() ||
     process.env.AWS_REGION?.trim() ||
@@ -370,6 +400,11 @@ export function createBlanketRunCore(
   if (bucketRegion === undefined || bucketRegion.length === 0) {
     throw new Error(
       "AWS_REGION is required to verify TRANSCRIBE_REGION matches the voice bucket region.",
+    );
+  }
+  if (transcribeRegion === undefined || transcribeRegion.length === 0) {
+    throw new Error(
+      "TRANSCRIBE_REGION or AWS_REGION is required to configure voice notes.",
     );
   }
   if (transcribeRegion !== bucketRegion) {
@@ -643,8 +678,10 @@ export function createBlanketRunCore(
   };
   const parseRequestEnv: Record<string, string> = {
     ...routeEnv,
-    BEDROCK_REGION: bedrockRegion,
-    BEDROCK_MODEL_ID: bedrockModelId,
+    PARSER_MODE: parserMode,
+    TIMEZONE: timeZone,
+    ...(bedrockRegion !== undefined ? { BEDROCK_REGION: bedrockRegion } : {}),
+    ...(bedrockModelId !== undefined ? { BEDROCK_MODEL_ID: bedrockModelId } : {}),
     TRANSCRIBE_REGION: transcribeRegion,
     TRANSCRIBE_VOICE_BUCKET: voiceBucket.bucketName,
   };
@@ -772,12 +809,15 @@ export function createBlanketRunCore(
     }
   }
   const stack = Stack.of(scope);
-  grantParseRequestAiAccess(routeHandlers.parseRequest, voiceBucket, {
-    region: bedrockRegion,
-    modelId: bedrockModelId,
-    partition: stack.partition,
-    account: stack.account,
-  });
+  grantParseRequestVoiceAccess(routeHandlers.parseRequest, voiceBucket);
+  if (bedrockRequired && bedrockRegion !== undefined && bedrockModelId !== undefined) {
+    grantParseRequestBedrockAccess(routeHandlers.parseRequest, {
+      region: bedrockRegion,
+      modelId: bedrockModelId,
+      partition: stack.partition,
+      account: stack.account,
+    });
+  }
   offerHoldStateMachine.grantStartExecution(routeHandlers.generateOffer);
   rerouteStateMachine.grantTaskResponse(routeHandlers.submitDecision);
 
