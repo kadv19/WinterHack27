@@ -1,14 +1,16 @@
 import { fileURLToPath } from "node:url";
 import path from "node:path";
-import { CfnOutput, Duration, RemovalPolicy, Stack } from "aws-cdk-lib";
+import { CfnOutput, Duration, RemovalPolicy, Stack, Token } from "aws-cdk-lib";
 import * as apigwv2 from "aws-cdk-lib/aws-apigatewayv2";
 import { HttpUserPoolAuthorizer } from "aws-cdk-lib/aws-apigatewayv2-authorizers";
 import { HttpLambdaIntegration } from "aws-cdk-lib/aws-apigatewayv2-integrations";
 import type { IUserPool, IUserPoolClient } from "aws-cdk-lib/aws-cognito";
 import * as dynamodb from "aws-cdk-lib/aws-dynamodb";
+import * as iam from "aws-cdk-lib/aws-iam";
 import * as lambda from "aws-cdk-lib/aws-lambda";
 import { DynamoEventSource } from "aws-cdk-lib/aws-lambda-event-sources";
 import { NodejsFunction } from "aws-cdk-lib/aws-lambda-nodejs";
+import * as s3 from "aws-cdk-lib/aws-s3";
 import * as scheduler from "aws-cdk-lib/aws-scheduler";
 import * as schedulerTargets from "aws-cdk-lib/aws-scheduler-targets";
 import * as sfn from "aws-cdk-lib/aws-stepfunctions";
@@ -28,9 +30,14 @@ import {
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(HERE, "..");
 const HANDLERS_DIR = path.join(REPO_ROOT, "backend", "handlers");
+const AI_HANDLERS_DIR = path.join(REPO_ROOT, "ai", "parse-request");
 const LOCK_FILE = path.join(REPO_ROOT, "package-lock.json");
 
 const DEFAULT_WEB_ORIGIN = "http://localhost:5173";
+const PARSE_REQUEST_TIMEOUT_SECONDS = 29;
+const PARSE_REQUEST_MEMORY_MB = 512;
+const INFERENCE_PROFILE_PREFIX =
+  /^(?:us|eu|ap|ca|sa|me|af|global|us-gov|us-iso|us-isob|cn)\./;
 
 const HTTP_METHOD_MAP: Record<HttpMethod, apigwv2.HttpMethod> = {
   GET: apigwv2.HttpMethod.GET,
@@ -123,14 +130,18 @@ function createFunction(
   handlerFile: string,
   environment: Record<string, string>,
   timeoutSeconds = 10,
+  memorySize = 256,
 ): NodejsFunction {
+  const entry = path.isAbsolute(handlerFile)
+    ? handlerFile
+    : path.join(HANDLERS_DIR, handlerFile);
   return new NodejsFunction(scope, id, {
-    entry: path.join(HANDLERS_DIR, handlerFile),
+    entry,
     handler: "handler",
     runtime: lambda.Runtime.NODEJS_20_X,
     architecture: lambda.Architecture.ARM_64,
     timeout: Duration.seconds(timeoutSeconds),
-    memorySize: 256,
+    memorySize,
     environment,
     depsLockFilePath: LOCK_FILE,
     projectRoot: REPO_ROOT,
@@ -141,6 +152,22 @@ function createFunction(
       bundleAwsSDK: true,
     },
   });
+}
+
+function readRequiredEnv(name: string): string {
+  const value = process.env[name]?.trim();
+  if (value === undefined || value.length === 0) {
+    throw new Error(
+      `${name} is required to synthesize BlanketRunCore (see .env.example).`,
+    );
+  }
+  return value;
+}
+
+function resolveRouteEntry(routeName: RouteName): string {
+  return routeName === "parseRequest"
+    ? path.join(AI_HANDLERS_DIR, "handler.ts")
+    : `${routeName}.ts`;
 }
 
 function grantTableAccess(
@@ -160,6 +187,70 @@ function grantTableAccess(
 
 function capitalize(value: string): string {
   return value.length === 0 ? value : `${value[0]?.toUpperCase() ?? ""}${value.slice(1)}`;
+}
+
+function isInferenceProfileReference(modelId: string): boolean {
+  return (
+    modelId.includes(":inference-profile/") ||
+    modelId.includes(":application-inference-profile/") ||
+    INFERENCE_PROFILE_PREFIX.test(modelId)
+  );
+}
+
+function stripInferenceProfilePrefix(modelId: string): string {
+  return modelId.replace(INFERENCE_PROFILE_PREFIX, "");
+}
+
+function grantParseRequestAiAccess(
+  fn: lambda.IFunction,
+  bucket: s3.IBucket,
+  config: {
+    readonly region: string;
+    readonly modelId: string;
+    readonly partition: string;
+    readonly account: string;
+  },
+): void {
+  const modelResources: string[] = [];
+  if (config.modelId.startsWith("arn:")) {
+    modelResources.push(config.modelId);
+    const foundationModel = /:foundation-model\/(.+)$/.exec(config.modelId);
+    if (foundationModel?.[1] !== undefined) {
+      modelResources.push(
+        `arn:${config.partition}:bedrock:*::foundation-model/${foundationModel[1]}`,
+      );
+    } else if (isInferenceProfileReference(config.modelId)) {
+      modelResources.push(`arn:${config.partition}:bedrock:*::foundation-model/*`);
+    }
+  } else {
+    const baseFoundationModelId = stripInferenceProfilePrefix(config.modelId);
+    modelResources.push(
+      `arn:${config.partition}:bedrock:${config.region}:${config.account}:inference-profile/${config.modelId}`,
+      `arn:${config.partition}:bedrock:*::foundation-model/${baseFoundationModelId}`,
+    );
+  }
+
+  fn.addToRolePolicy(
+    new iam.PolicyStatement({
+      actions: ["bedrock:InvokeModel"],
+      resources: modelResources,
+    }),
+  );
+  fn.addToRolePolicy(
+    new iam.PolicyStatement({
+      actions: ["transcribe:StartTranscriptionJob", "transcribe:GetTranscriptionJob"],
+      resources: ["*"],
+    }),
+  );
+  fn.addToRolePolicy(
+    new iam.PolicyStatement({
+      actions: ["s3:PutObject", "s3:GetObject", "s3:DeleteObject"],
+      resources: [
+        bucket.arnForObjects("voice/*"),
+        bucket.arnForObjects("transcripts/*"),
+      ],
+    }),
+  );
 }
 
 export function createBlanketRunCore(
@@ -237,6 +328,55 @@ export function createBlanketRunCore(
     idempotency: idempotencyTable.tableName,
     shelterStats: shelterStatsTable.tableName,
   };
+
+  const voiceBucket = new s3.Bucket(scope, "BlanketRunVoiceBucket", {
+    blockPublicAccess: s3.BlockPublicAccess.BLOCK_ALL,
+    encryption: s3.BucketEncryption.S3_MANAGED,
+    enforceSSL: true,
+    autoDeleteObjects: true,
+    removalPolicy: RemovalPolicy.DESTROY,
+    lifecycleRules: [
+      {
+        id: "ExpireVoiceNotes",
+        enabled: true,
+        prefix: "voice/",
+        expiration: Duration.days(1),
+      },
+      {
+        id: "ExpireTranscripts",
+        enabled: true,
+        prefix: "transcripts/",
+        expiration: Duration.days(1),
+      },
+    ],
+  });
+
+  const bedrockRegion =
+    process.env.BEDROCK_REGION?.trim() || process.env.AWS_REGION?.trim();
+  if (bedrockRegion === undefined || bedrockRegion.length === 0) {
+    throw new Error(
+      "BEDROCK_REGION or AWS_REGION is required to synthesize BlanketRunCore (see .env.example).",
+    );
+  }
+  const bedrockModelId = readRequiredEnv("BEDROCK_MODEL_ID");
+  const transcribeRegion =
+    process.env.TRANSCRIBE_REGION?.trim() ||
+    process.env.AWS_REGION?.trim() ||
+    bedrockRegion;
+  const stackRegion = Stack.of(scope).region;
+  const bucketRegion = Token.isUnresolved(stackRegion)
+    ? process.env.AWS_REGION?.trim()
+    : stackRegion;
+  if (bucketRegion === undefined || bucketRegion.length === 0) {
+    throw new Error(
+      "AWS_REGION is required to verify TRANSCRIBE_REGION matches the voice bucket region.",
+    );
+  }
+  if (transcribeRegion !== bucketRegion) {
+    throw new Error(
+      `TRANSCRIBE_REGION (${transcribeRegion}) must match the voice bucket region (${bucketRegion}).`,
+    );
+  }
 
   // Workflow Lambdas (no state machine ARNs in env: avoids CloudFormation cycles)
   const workflowEnv: Record<string, string> = {
@@ -501,15 +641,28 @@ export function createBlanketRunCore(
     OFFER_HOLD_STATE_MACHINE_ARN: offerHoldStateMachine.stateMachineArn,
     REROUTE_STATE_MACHINE_ARN: rerouteStateMachine.stateMachineArn,
   };
+  const parseRequestEnv: Record<string, string> = {
+    ...routeEnv,
+    BEDROCK_REGION: bedrockRegion,
+    BEDROCK_MODEL_ID: bedrockModelId,
+    TRANSCRIBE_REGION: transcribeRegion,
+    TRANSCRIBE_VOICE_BUCKET: voiceBucket.bucketName,
+  };
   const routeHandlers = {} as Record<RouteName, NodejsFunction>;
   for (const route of Object.values(API_ROUTES)) {
     const functionId = `RouteHandler${capitalize(route.name)}`;
+    const isParseRequest = route.name === "parseRequest";
     const handlerFunction = createFunction(
       scope,
       functionId,
-      `${route.name}.ts`,
-      routeEnv,
-      route.name === "getForecast" ? 30 : 10,
+      resolveRouteEntry(route.name),
+      isParseRequest ? parseRequestEnv : routeEnv,
+      isParseRequest
+        ? PARSE_REQUEST_TIMEOUT_SECONDS
+        : route.name === "getForecast"
+          ? 30
+          : 10,
+      isParseRequest ? PARSE_REQUEST_MEMORY_MB : 256,
     );
     routeHandlers[route.name] = handlerFunction;
     httpApi.addRoutes({
@@ -540,6 +693,9 @@ export function createBlanketRunCore(
     },
     listBundles: { read: [bundlesTable] },
     listNeeds: { read: [needsTable] },
+    parseRequest: {
+      readWrite: [eventsTable, idempotencyTable],
+    },
     updateNeed: {
       readWrite: [needsTable, eventsTable, idempotencyTable],
     },
@@ -615,6 +771,13 @@ export function createBlanketRunCore(
       grantTableAccess(handlerFunction, tables);
     }
   }
+  const stack = Stack.of(scope);
+  grantParseRequestAiAccess(routeHandlers.parseRequest, voiceBucket, {
+    region: bedrockRegion,
+    modelId: bedrockModelId,
+    partition: stack.partition,
+    account: stack.account,
+  });
   offerHoldStateMachine.grantStartExecution(routeHandlers.generateOffer);
   rerouteStateMachine.grantTaskResponse(routeHandlers.submitDecision);
 
@@ -622,6 +785,10 @@ export function createBlanketRunCore(
   new CfnOutput(scope, "ApiUrlOutput", {
     value: httpApi.apiEndpoint,
     description: "Blanket Run HTTP API base URL",
+  });
+  new CfnOutput(scope, "VoiceBucketNameOutput", {
+    value: voiceBucket.bucketName,
+    description: "Private S3 bucket for voice notes and transcripts",
   });
   new CfnOutput(scope, "UserPoolIdOutput", {
     value: props.userPool.userPoolId,

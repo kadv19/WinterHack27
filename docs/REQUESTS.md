@@ -8,7 +8,7 @@ The AI handler lives in `/ai/parse-request/` (Person B owns `/ai`, `/web`). Plea
 
 - **Method / path:** `POST /requests/parse` (already declared as `API_ROUTES.parseRequest` in `/shared/contract.ts`; role check `shelter`/`admin` stays in the handler via `requireRole`).
 - **Lambda entry:** `/ai/parse-request/handler.ts`, exported function name `handler`.
-- **Timeout:** **60 seconds** (Bedrock Converse + up to 15s Transcribe polling + cleanup). Memory 512 MB is fine.
+- **Timeout:** **29 seconds** (Bedrock Converse + up to 15s Transcribe polling + cleanup). Memory 512 MB is fine.
 - **Idempotency:** requires `Idempotency-Key` header; writes the result and a `PARSE_REQUEST` event in one `TransactWriteItems` on the Idempotency + Events tables.
 - **Errors:** returns `400 { code: "TRANSCRIBE_FAILED" }` when a voice note cannot be transcribed and no typed text was provided, so the UI can ask the user to type. Model/parse failures return HTTP 200 with `status: "needs_confirmation"` and never 500.
 

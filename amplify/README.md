@@ -17,6 +17,8 @@ amplify/
 backend/
   handlers/           one Lambda per API route + workflow/stream stubs
   lib/                ddb.ts, env.ts, http.ts, roles.ts (shared Lambda infrastructure)
+ai/
+  parse-request/      Bedrock/Transcribe quick-request Lambda (entry: handler.ts)
 scripts/
   seed.ts             loads shared/fixtures.ts into DynamoDB
 ```
@@ -42,6 +44,10 @@ Environment variables (see `/.env.example`):
 | `HOLD_SECONDS` | Offer hold duration passed to Lambdas / OfferHold input | `120` |
 | `SEED_CENTER_LAT`, `SEED_CENTER_LNG` | Fixture center in decimal degrees | none (required by seed) |
 | `DYNAMODB_ENDPOINT` | Optional endpoint override (DynamoDB Local) for seeding | none |
+| `BEDROCK_REGION` | Region for the Bedrock Runtime client | `AWS_REGION` |
+| `BEDROCK_MODEL_ID` | Foundation model or inference-profile id for Converse | none (required by synth) |
+| `TRANSCRIBE_REGION` | Region for Transcribe + S3 voice-note clients | `AWS_REGION` |
+| `TRANSCRIBE_VOICE_BUCKET` | Private voice-note bucket name | created by the stack |
 
 Install dependencies once from the repo root:
 
@@ -89,12 +95,16 @@ custom section:
 ### Local synth (no AWS account)
 
 ```bash
+export AWS_REGION=us-east-1
+export BEDROCK_MODEL_ID=amazon.nova-lite-v1:0
 npm run synth          # tsx amplify/synth.ts
 ```
 
 This synthesizes the same CDK app into `amplify/cdk.out/` using an Amplify pipeline stage and
-does not call AWS. It is how the stack was verified without credentials. CDK prints a warning
-that `nodejs20.x` is deprecated; the runtime is pinned to Node 20 as required by the spec.
+does not call AWS. It is how the stack was verified without credentials. `BEDROCK_MODEL_ID` is
+required so the model is never hardcoded; `BEDROCK_REGION` falls back to `AWS_REGION`. CDK prints
+a warning that `nodejs20.x` is deprecated; the runtime is pinned to Node 20 as required by the
+spec.
 
 ## Seed fixtures
 
@@ -167,9 +177,10 @@ sign up through the web app and then run only the `admin-add-user-to-group` comm
 
 ## Route-to-handler mapping
 
-Every route in `shared/contract.ts` `API_ROUTES` is wired to
-`/backend/handlers/<routeName>.ts` through a `NodejsFunction` (`handler: "handler"`), a Cognito
-JWT authorizer, and CORS from `WEB_ORIGIN`:
+Every route in `shared/contract.ts` `API_ROUTES` is wired to a `NodejsFunction`
+(`handler: "handler"`), a Cognito JWT authorizer, and CORS from `WEB_ORIGIN`. Handlers default to
+`/backend/handlers/<routeName>.ts`; `parseRequest` is the exception and uses
+`/ai/parse-request/handler.ts`:
 
 | Method | Path | Handler file | Lambda logical id |
 | --- | --- | --- | --- |
@@ -178,7 +189,7 @@ JWT authorizer, and CORS from `WEB_ORIGIN`:
 | GET | `/bundles` | `backend/handlers/listBundles.ts` | `RouteHandlerListBundles` |
 | GET | `/needs` | `backend/handlers/listNeeds.ts` | `RouteHandlerListNeeds` |
 | PUT | `/needs/{shelterId}/{itemKey}` | `backend/handlers/updateNeed.ts` | `RouteHandlerUpdateNeed` |
-| POST | `/requests/parse` | `backend/handlers/parseRequest.ts` | `RouteHandlerParseRequest` |
+| POST | `/requests/parse` | `ai/parse-request/handler.ts` | `RouteHandlerParseRequest` |
 | POST | `/offers/generate` | `backend/handlers/generateOffer.ts` | `RouteHandlerGenerateOffer` |
 | POST | `/offers/{id}/accept` | `backend/handlers/acceptOffer.ts` | `RouteHandlerAcceptOffer` |
 | POST | `/offers/{id}/decline` | `backend/handlers/declineOffer.ts` | `RouteHandlerDeclineOffer` |
@@ -201,9 +212,9 @@ Non-HTTP handlers:
 | Reroute state machine (`executeDecision` task) | `backend/handlers/executeDecision.ts` | `ExecuteDecisionFunction` |
 | Needs table stream (`MODIFY` only) | `backend/handlers/needsChanged.ts` | `NeedsChangedFunction` |
 
-Route stubs check the JWT (`getUser`) and the route's `allowedRoles` (`requireRole`) and return
-HTTP 501 `{"error":"not implemented"}` for an authorized caller. Workflow and stream stubs log
-and return `{"error":"not implemented"}`.
+Route handlers check the JWT (`getUser`) and the route's `allowedRoles` (`requireRole`).
+Unimplemented stubs return HTTP 501 `{"error":"not implemented"}` for an authorized caller.
+Workflow and stream stubs log and return `{"error":"not implemented"}`.
 
 ## Resources created by `BlanketRunCore`
 
@@ -223,6 +234,9 @@ and return `{"error":"not implemented"}`.
   - `ShelterStatsTable`: PK `shelterId`, SK `date`
 - **HTTP API** `blanket-run-api` (`$default` auto-deployed stage) with CORS and a Cognito JWT
   authorizer (`BlanketRunUserPoolAuthorizer`); 16 routes + 16 Lambda integrations/permissions.
+- **S3** `BlanketRunVoiceBucket`: private, SSE-S3, `voice/` and `transcripts/` expire after one
+  day, and auto-delete is enabled for sandbox teardown. Only `RouteHandlerParseRequest` can read
+  or write under those prefixes.
 - **Step Functions**:
   - `OfferHoldStateMachine`: Wait on `$.holdSeconds` -> `ReleaseHoldFunction`
   - `RerouteStateMachine`: `ComputeOptionsFunction` -> `CreateDecisionFunction`
@@ -232,18 +246,24 @@ and return `{"error":"not implemented"}`.
   `{"eventName":["MODIFY"]}`.
 - **Lambda env vars**: `TABLE_*` (one per table), `HOLD_SECONDS`, and state machine ARNs
   (`OFFER_HOLD_STATE_MACHINE_ARN`, `REROUTE_STATE_MACHINE_ARN`) on the Lambdas that need them.
-  Workflow Lambdas are created before the state machines and do not receive state machine ARNs
-  (avoids CloudFormation cycles); `needsChanged` receives `REROUTE_STATE_MACHINE_ARN`.
-- **CfnOutputs** (in the `BlanketRunCore` nested stack): `ApiUrlOutput`, `UserPoolIdOutput`,
-  `UserPoolClientIdOutput`, and one `*TableNameOutput` per table.
-- **IAM**: stubs currently have no DynamoDB table grants (only the Lambda basic execution role).
+  `RouteHandlerParseRequest` also receives `BEDROCK_REGION`, `BEDROCK_MODEL_ID`,
+  `TRANSCRIBE_REGION`, and `TRANSCRIBE_VOICE_BUCKET`. Workflow Lambdas are created before the
+  state machines and do not receive state machine ARNs (avoids CloudFormation cycles);
+  `needsChanged` receives `REROUTE_STATE_MACHINE_ARN`.
+- **CfnOutputs** (in the `BlanketRunCore` nested stack): `ApiUrlOutput`, `VoiceBucketNameOutput`,
+  `UserPoolIdOutput`, `UserPoolClientIdOutput`, and one `*TableNameOutput` per table.
+- **IAM**: route Lambdas receive only the tables listed in `routeGrants`. `RouteHandlerParseRequest`
+  has read/write on Events and Idempotency only, plus `bedrock:InvokeModel` on the configured
+  model/profile, Transcribe job actions, and S3 read/write on the voice/transcript prefixes.
   `NeedsChangedFunction` only has the stream-read permissions added by its event source mapping;
   the state machine roles can invoke only their own workflow Lambdas.
 
 ## Checks
 
 ```bash
-npm run typecheck      # shared, amplify, backend, scripts
+npm run typecheck      # shared, amplify, backend, scripts, tests, ai
 npm run test:shared    # S1 contract/fixture tests
-npm run synth          # local CDK synth
+npm run test:backend   # backend domain tests (DynamoDB Local via Docker)
+npm run test:ai        # Bedrock/Transcribe parser unit tests (mocked)
+BEDROCK_MODEL_ID=amazon.nova-lite-v1:0 npm run synth  # local CDK synth
 ```
