@@ -15,11 +15,14 @@
     "test:backend": "vitest run --root backend",
     "test:ai": "vitest run --root ai",
     "race": "tsx tests/race-test.ts",
-    "reroute:e2e": "tsx tests/reroute-e2e.ts"
+    "reroute:e2e": "tsx tests/reroute-e2e.ts",
+    "demo-reset": "tsx scripts/demo-reset.ts",
+    "demo": "tsx scripts/demo-driver.ts"
   },
   "dependencies": {
     "@aws-amplify/backend": "^1.25.1",
     "@aws-sdk/client-bedrock-runtime": "^3.1194.0",
+    "@aws-sdk/client-cognito-identity-provider": "^3.1192.0",
     "@aws-sdk/client-dynamodb": "^3.1192.0",
     "@aws-sdk/client-s3": "^3.1194.0",
     "@aws-sdk/client-sfn": "^3.1192.0",

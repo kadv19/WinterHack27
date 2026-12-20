@@ -485,6 +485,8 @@ describe("impact stats", () => {
       conflictsPrevented: 2,
       reroutesHandled: 1,
       holdsExpired: 3,
+      summary: expect.any(String),
+      summarySource: "template",
     });
   });
 });

@@ -1314,6 +1314,8 @@ export async function mockRequest<N extends RouteName>(
         conflictsPrevented,
         reroutesHandled,
         holdsExpired,
+        summary: "Blanket Run has successfully delivered items across shelters. During operations, stock conflicts were safely prevented and mid-route reroutes were executed. Additionally, expired holds were automatically released to maintain inventory accuracy.",
+        summarySource: "template",
       };
     }
     default: {

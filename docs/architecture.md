@@ -1,5 +1,63 @@
 # Architecture
 
+## System Overview
+
+```mermaid
+graph TD
+    subgraph Client [Frontend PWA / Mobile / Driver App]
+        React[React + Vite + Tailwind PWA]
+    end
+
+    subgraph AWS [AWS Cloud ap-south-1]
+        Cognito[Amazon Cognito User Pool & Groups]
+        APIGW[API Gateway HTTP API + JWT Authorizer]
+        
+        subgraph Lambdas [Node.js 20 Lambda Handlers]
+            Auth[Route Handlers]
+            Parser[Parse Request Lambda]
+            ColdNight[Cold Night Check Lambda]
+            Freshness[Freshness Sweep Lambda]
+            OfferHold[Offer & Hold Lambdas]
+            Reroute[Reroute & Decision Lambdas]
+        end
+
+        subgraph SFN [Step Functions]
+            HoldSFN[Offer Hold State Machine]
+            RerouteSFN[Reroute Decision State Machine]
+        end
+
+        subgraph DDB [DynamoDB Tables (On-Demand)]
+            Loc[Locations Table]
+            Bundles[Bundles Table]
+            Needs[Needs Table]
+            Offers[Offers Table]
+            Allocations[Allocations Table]
+            Decisions[Decisions Table]
+            Events[Events Ledger Table]
+            Idem[Idempotency Table]
+            Stats[ShelterStats Table]
+        end
+
+        subgraph Storage [S3 & AI]
+            VoiceBucket[S3 Voice / Transcripts Bucket]
+            Transcribe[Amazon Transcribe]
+            Bedrock[Amazon Bedrock (Nova Micro)]
+        end
+    end
+
+    React -->|HTTPS / JWT| APIGW
+    APIGW -->|Authorizer| Cognito
+    APIGW --> Auth
+    Auth --> DDB
+    Parser --> Bedrock
+    Parser --> Transcribe
+    Parser --> VoiceBucket
+    OfferHold --> HoldSFN
+    Reroute --> RerouteSFN
+    ColdNight --> Loc
+    Freshness --> Bundles
+```
+
 ## Offer hold lifecycle
 
 An offer is a time-bounded reservation of a bundle. Creating an offer atomically marks the offer `PENDING`, marks the bundle `HELD` with a `holdUntil` timestamp, and increments the need's `qtyAllocated`. A Step Functions execution provides the timer, while an EventBridge Scheduler sweep is the safety net. Correctness never depends on either timer: every mutation condition checks `holdUntil` and the expected status.

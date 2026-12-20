@@ -345,7 +345,8 @@ export const ImpactStatsSchema = z.object({
   conflictsPrevented: QtySchema,
   reroutesHandled: QtySchema,
   holdsExpired: QtySchema,
-  summary: z.string().optional(),
+  summary: z.string(),
+  summarySource: z.enum(["bedrock", "template"]),
 });
 export type ImpactStats = z.infer<typeof ImpactStatsSchema>;
 

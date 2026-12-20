@@ -1,9 +1,9 @@
 # Stock Race Report
 
-- Target: `local`
-- Run ID: `race_local_mxtv3yua_3d555a`
-- Started: 2026-12-19T03:33:19.522Z
-- Duration: 3.65s
+- Target: `aws`
+- Run ID: `race_aws_mxvjskuk_400ee2`
+- Started: 2026-12-20T07:52:04.748Z
+- Duration: 4.76s
 - Result: **PASS**
 - Invariants: **HOLD**
 
