@@ -83,6 +83,8 @@ describe("transcribeAudioBase64", () => {
       LanguageCode: "hi-IN",
       MediaFormat: "webm",
       Media: { MediaFileUri: "s3://voice-bucket/voice/job-1" },
+      OutputBucketName: "voice-bucket",
+      OutputKey: "transcripts/job-1.json",
     });
     const puts = s3Commands.filter((c) => c instanceof PutObjectCommand);
     const deletes = s3Commands.filter((c) => c instanceof DeleteObjectCommand);

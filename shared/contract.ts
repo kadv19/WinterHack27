@@ -69,6 +69,14 @@ export const PARSE_STATUSES = ["ok", "needs_confirmation"] as const;
 export type ParseStatus = (typeof PARSE_STATUSES)[number];
 export const ParseStatusSchema = z.enum(PARSE_STATUSES);
 
+export const PARSER_MODES = ["rules", "bedrock", "auto"] as const;
+export type ParserMode = (typeof PARSER_MODES)[number];
+export const ParserModeSchema = z.enum(PARSER_MODES);
+
+export const PARSER_KINDS = ["rules", "bedrock"] as const;
+export type ParserKind = (typeof PARSER_KINDS)[number];
+export const ParserKindSchema = z.enum(PARSER_KINDS);
+
 export const FORECAST_CONFIDENCES = ["low", "medium"] as const;
 export type ForecastConfidence = (typeof FORECAST_CONFIDENCES)[number];
 export const ForecastConfidenceSchema = z.enum(FORECAST_CONFIDENCES);
@@ -327,6 +335,7 @@ export const ParsedRequestSchema = z.object({
   parsed: ParsedRequestParsedSchema,
   assumptions: z.array(z.string()),
   locale: LocaleSchema.optional(),
+  parser: ParserKindSchema.optional(),
 });
 export type ParsedRequest = z.infer<typeof ParsedRequestSchema>;
 

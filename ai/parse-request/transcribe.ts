@@ -168,7 +168,7 @@ export async function transcribeAudioBase64(
         MediaFormat: mediaFormat as never,
         Media: { MediaFileUri: `s3://${deps.bucket}/${inputKey}` },
         OutputBucketName: deps.bucket,
-        OutputKey: outputPrefix,
+        OutputKey: outputKey,
       }),
     );
     started = true;

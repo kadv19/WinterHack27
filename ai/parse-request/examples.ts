@@ -97,6 +97,7 @@ export async function runExamples(): Promise<ExampleResult[]> {
   const results: ExampleResult[] = [];
   for (const example of EXAMPLES) {
     const deps: ParseCoreDeps = {
+      parserMode: "bedrock",
       parseWithBedrock: async () => ({
         toolUseFound: true,
         toolInput: example.modelToolInput,

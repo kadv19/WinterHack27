@@ -2,21 +2,26 @@ import {
   ParsedRequestSchema,
   type Locale,
   type ParsedRequest,
+  type ParserKind,
+  type ParserMode,
 } from "../../shared/contract";
 import { interpretModelOutput, type ModelResult } from "./interpret";
+import { DEFAULT_TIMEZONE, parseRules } from "./rules";
 import type { ParseStore } from "./store";
 import { TranscribeFailedError } from "./transcribe";
 
 export const VOICE_PLACEHOLDER_TEXT = "(voice note)";
 
 export interface ParseCoreDeps {
-  readonly parseWithBedrock: (
+  readonly parseWithBedrock?: (
     text: string,
     locale: Locale,
   ) => Promise<ModelResult>;
   readonly transcribe: (audioBase64: string, locale: Locale) => Promise<string>;
   readonly store: ParseStore;
   readonly now?: () => number;
+  readonly parserMode?: ParserMode;
+  readonly timeZone?: string;
 }
 
 export interface ParseCoreInput {
@@ -38,9 +43,19 @@ function usableTypedText(text: string): string | null {
   return trimmed;
 }
 
+function rulesLog(response: ParsedRequest): Record<string, unknown> {
+  return {
+    parser: "rules",
+    items: response.parsed.items,
+    confidence: response.parsed.confidence,
+    assumptions: response.assumptions,
+  };
+}
+
 /**
- * Core quick-request flow: idempotency, optional transcription, Bedrock parse,
- * validation/highlighting, ledger event. Never writes stock or needs.
+ * Core quick-request flow: idempotency, optional transcription, deterministic
+ * rules or Bedrock parse, validation/highlighting, ledger event. Never writes
+ * stock or needs.
  */
 export async function parseRequestCore(
   input: ParseCoreInput,
@@ -81,34 +96,72 @@ export async function parseRequestCore(
   if (!text) {
     text = usableTypedText(input.text) ?? "";
   }
-  if (!text) {
-    // Contract schema already requires text, but keep this defensive.
-    const fallback = interpretModelOutput(null, locale, { callFailed: true });
-    return fallback.response;
-  }
-
-  let modelResult: ModelResult | null = null;
-  let callFailed = false;
-  try {
-    modelResult = await deps.parseWithBedrock(text, locale);
-  } catch (error) {
-    callFailed = true;
-    console.error(
-      "Bedrock parse failed",
-      error instanceof Error ? error.message : "unknown error",
-    );
-  }
-
-  const interpreted = interpretModelOutput(modelResult, locale, { callFailed });
-  const response = interpreted.response;
+  const mode: ParserMode = deps.parserMode ?? "rules";
+  const timeZone = deps.timeZone ?? DEFAULT_TIMEZONE;
   const ts = now();
+  let response: ParsedRequest;
+  let rawForLog: Record<string, unknown>;
+  let parserForLog: ParserKind | "none";
+
+  if (!text) {
+    if (mode === "bedrock") {
+      const fallback = interpretModelOutput(null, locale, { callFailed: true });
+      response = fallback.response;
+      rawForLog = fallback.rawForLog;
+      parserForLog = "none";
+    } else {
+      response = parseRules("", locale, ts, timeZone);
+      rawForLog = rulesLog(response);
+      parserForLog = "rules";
+    }
+  } else if (mode === "rules") {
+    response = parseRules(text, locale, ts, timeZone);
+    rawForLog = rulesLog(response);
+    parserForLog = "rules";
+  } else {
+    let modelResult: ModelResult | null = null;
+    let callFailed = false;
+    if (deps.parseWithBedrock === undefined) {
+      callFailed = true;
+    } else {
+      try {
+        modelResult = await deps.parseWithBedrock(text, locale);
+      } catch (error) {
+        callFailed = true;
+        console.error(
+          "Bedrock parse failed",
+          error instanceof Error ? error.message : "unknown error",
+        );
+      }
+    }
+
+    const interpreted = interpretModelOutput(modelResult, locale, { callFailed });
+    if (!callFailed && interpreted.valid) {
+      response = { ...interpreted.response, parser: "bedrock" };
+      rawForLog = interpreted.rawForLog;
+      parserForLog = "bedrock";
+    } else if (mode === "auto") {
+      response = parseRules(text, locale, ts, timeZone);
+      rawForLog = {
+        ...rulesLog(response),
+        fallbackFromBedrock: true,
+        bedrock: interpreted.rawForLog,
+      };
+      parserForLog = "rules";
+    } else {
+      response = interpreted.response;
+      rawForLog = interpreted.rawForLog;
+      parserForLog = "none";
+    }
+  }
 
   try {
     const recorded = await deps.store.record({
       idempotencyKey: input.idempotencyKey,
       actor: input.actor,
       response,
-      rawModelOutput: interpreted.rawForLog,
+      rawModelOutput: rawForLog,
+      parser: parserForLog,
       now: ts,
     });
     const replay = storedResponse(recorded.existing);

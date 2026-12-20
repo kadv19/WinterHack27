@@ -4,6 +4,7 @@ import {
   GetCommand,
   TransactWriteCommand,
 } from "@aws-sdk/lib-dynamodb";
+import type { ParserKind } from "../../shared/contract";
 import { ulid } from "./ids";
 
 const IDEMPOTENCY_TTL_SECONDS = 24 * 60 * 60;
@@ -13,6 +14,7 @@ export interface ParseRecordInput {
   readonly actor: string;
   readonly response: unknown;
   readonly rawModelOutput: Record<string, unknown>;
+  readonly parser: ParserKind | "none";
   readonly now: number;
 }
 
@@ -68,7 +70,9 @@ export function createParseStore(config: ParseStoreConfig): ParseStore {
                     sk: `${input.now}#${id}`,
                     type: "PARSE_REQUEST",
                     actor: input.actor,
+                    parser: input.parser,
                     after: {
+                      parser: input.parser,
                       rawModelOutput: input.rawModelOutput,
                       idempotencyKey: input.idempotencyKey,
                     },

@@ -51,6 +51,7 @@ function baseDeps(overrides: Partial<ParseCoreDeps> = {}): ParseCoreDeps {
     assumptions: ["I assumed 1 blanket per person."],
   });
   return {
+    parserMode: "bedrock",
     parseWithBedrock: fake.parseWithBedrock,
     transcribe: async () => "transcribed text",
     store,
@@ -87,6 +88,7 @@ describe("parseRequestCore", () => {
     const logged = JSON.stringify(store.records[0]);
     expect(logged).not.toContain("9876543210");
     expect(logged).not.toContain("Call Ravi");
+    expect(store.records[0]?.parser).toBe("bedrock");
     expect(store.records[0]?.rawModelOutput).toMatchObject({
       confidence: 0.9,
       assumptions: ["I assumed 1 blanket per person."],
@@ -114,6 +116,7 @@ describe("parseRequestCore", () => {
 
     const response = await parseRequestCore(baseInput(), deps);
     expect(response.status).toBe("needs_confirmation");
+    expect(response.parser).toBeUndefined();
     expect(response.parsed.confidence).toBe(0);
     expect(response.parsed.items[0]).toEqual({
       itemType: "blanket",
@@ -122,6 +125,7 @@ describe("parseRequestCore", () => {
       deadlineHours: 24,
     });
     expect(store.records).toHaveLength(1);
+    expect(store.records[0]?.parser).toBe("none");
   });
 
   it("returns needs_confirmation for low confidence", async () => {
@@ -157,6 +161,7 @@ describe("parseRequestCore", () => {
     );
     expect(response.status).toBe("ok");
     expect(response.locale).toBe("hi-IN");
+    expect(response.parser).toBe("bedrock");
     expect(response.parsed.items[0]).toEqual({
       itemType: "blanket",
       size: "child",
@@ -188,6 +193,7 @@ describe("parseRequestCore", () => {
     });
     const response = await parseRequestCore(baseInput(), deps);
     expect(response.status).toBe("needs_confirmation");
+    expect(response.parser).toBeUndefined();
     expect(response.parsed.confidence).toBe(0);
     expect(response.assumptions[0]).toMatch(/could not be reached/i);
   });
@@ -266,6 +272,155 @@ describe("parseRequestCore", () => {
     const deps = baseDeps({ store: failingStore });
     const response = await parseRequestCore(baseInput(), deps);
     expect(response.status).toBe("ok");
+  });
+});
+
+describe("parser modes", () => {
+  it("defaults to rules mode and never calls Bedrock", async () => {
+    const fake = fakeBedrock({
+      items: [{ itemType: "jacket", size: "adult", qty: 99, deadlineHours: 12 }],
+      confidence: 0.99,
+      assumptions: [],
+    });
+    const deps = baseDeps({
+      parserMode: undefined,
+      parseWithBedrock: fake.parseWithBedrock,
+    });
+    const response = await parseRequestCore(baseInput({ text: "10 blankets" }), deps);
+
+    expect(fake.calls).toHaveLength(0);
+    expect(response.parser).toBe("rules");
+    expect(response.parsed.items[0]).toMatchObject({
+      itemType: "blanket",
+      size: "adult",
+      qty: 10,
+    });
+    expect((deps.store as MemoryStore).records[0]?.parser).toBe("rules");
+  });
+
+  it("rules mode ignores a configured Bedrock parser", async () => {
+    const fake = fakeBedrock({
+      items: [{ itemType: "jacket", size: "adult", qty: 99, deadlineHours: 12 }],
+      confidence: 0.99,
+      assumptions: [],
+    });
+    const deps = baseDeps({ parserMode: "rules", parseWithBedrock: fake.parseWithBedrock });
+    const response = await parseRequestCore(baseInput({ text: "10 blankets" }), deps);
+
+    expect(fake.calls).toHaveLength(0);
+    expect(response.parser).toBe("rules");
+    expect(response.assumptions[0]).toBe("Parsed with simple rules, please confirm.");
+  });
+
+  it("bedrock mode tags successful parses as bedrock", async () => {
+    const deps = baseDeps();
+    const response = await parseRequestCore(baseInput({ text: "10 blankets" }), deps);
+
+    expect(response.parser).toBe("bedrock");
+    expect(response.parsed.items[0]).toMatchObject({ qty: 15 });
+    expect((deps.store as MemoryStore).records[0]?.parser).toBe("bedrock");
+  });
+
+  it("auto mode uses Bedrock when the model output is valid", async () => {
+    const fake = fakeBedrock({
+      items: [{ itemType: "jacket", size: "xl", qty: 7, deadlineHours: 5 }],
+      confidence: 0.92,
+      assumptions: ["Model assumption."],
+    });
+    const deps = baseDeps({ parserMode: "auto", parseWithBedrock: fake.parseWithBedrock });
+    const response = await parseRequestCore(baseInput({ text: "10 blankets" }), deps);
+
+    expect(fake.calls).toHaveLength(1);
+    expect(response.parser).toBe("bedrock");
+    expect(response.parsed.items[0]).toMatchObject({
+      itemType: "jacket",
+      size: "xl",
+      qty: 7,
+      deadlineHours: 5,
+    });
+  });
+
+  it.each([
+    { label: "ValidationException", error: new Error("ValidationException") },
+    { label: "AccessDeniedException", error: new Error("AccessDeniedException") },
+    { label: "ThrottlingException", error: new Error("ThrottlingException") },
+    { label: "timeout", error: new Error("Request timed out") },
+  ])("auto mode falls back to rules on $label", async ({ error }) => {
+    const deps = baseDeps({
+      parserMode: "auto",
+      parseWithBedrock: async () => {
+        throw error;
+      },
+    });
+    const response = await parseRequestCore(baseInput({ text: "10 blankets" }), deps);
+
+    expect(response.parser).toBe("rules");
+    expect(response.status).toBe("ok");
+    expect(response.parsed.items[0]).toMatchObject({
+      itemType: "blanket",
+      size: "adult",
+      qty: 10,
+    });
+    expect((deps.store as MemoryStore).records[0]?.parser).toBe("rules");
+    expect((deps.store as MemoryStore).records[0]?.rawModelOutput).toMatchObject({
+      fallbackFromBedrock: true,
+    });
+  });
+
+  it("auto mode falls back to rules when Bedrock returns invalid schema output", async () => {
+    const fake = fakeBedrock({ items: [], confidence: 0.9, assumptions: [] });
+    const deps = baseDeps({ parserMode: "auto", parseWithBedrock: fake.parseWithBedrock });
+    const response = await parseRequestCore(baseInput({ text: "10 blankets" }), deps);
+
+    expect(fake.calls).toHaveLength(1);
+    expect(response.parser).toBe("rules");
+    expect(response.parsed.items[0]).toMatchObject({ itemType: "blanket", qty: 10 });
+  });
+
+  it("auto mode falls back to rules when no Bedrock parser is configured", async () => {
+    const deps = baseDeps({ parserMode: "auto", parseWithBedrock: undefined });
+    const response = await parseRequestCore(baseInput({ text: "10 blankets" }), deps);
+
+    expect(response.parser).toBe("rules");
+    expect(response.parsed.items[0]).toMatchObject({ itemType: "blanket", qty: 10 });
+  });
+
+  it("rules mode still parses voice-note transcripts", async () => {
+    const fake = fakeBedrock({
+      items: [{ itemType: "jacket", size: "adult", qty: 99, deadlineHours: 12 }],
+      confidence: 0.99,
+      assumptions: [],
+    });
+    const deps = baseDeps({
+      parserMode: "rules",
+      parseWithBedrock: fake.parseWithBedrock,
+      transcribe: async () => "12 adults need blankets tonight",
+    });
+    const response = await parseRequestCore(
+      baseInput({
+        text: VOICE_PLACEHOLDER_TEXT,
+        audioBase64: "UklGRg==",
+      }),
+      deps,
+    );
+
+    expect(fake.calls).toHaveLength(0);
+    expect(response.parser).toBe("rules");
+    expect(response.parsed.items[0]).toMatchObject({
+      itemType: "blanket",
+      size: "adult",
+      qty: 12,
+    });
+  });
+
+  it("passes the configured timezone to the rules parser", async () => {
+    const deps = baseDeps({
+      parserMode: "rules",
+      now: () => 1_735_732_800_000,
+      timeZone: "Asia/Kolkata",
+    });
+    const response = await parseRequestCore(baseInput({ text: "10 blankets aaj raat" }), deps);
+    expect(response.parsed.items[0]?.deadlineHours).toBe(12.5);
   });
 });
 
